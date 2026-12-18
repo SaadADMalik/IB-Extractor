@@ -1,0 +1,318 @@
+{
+  "date": "2026-12-18T13:53:22.920Z",
+  "model": "gemini-3.1-flash-lite",
+  "total": 18,
+  "attempted": 18,
+  "completed": 18,
+  "routeMatches": 18,
+  "decisionMatches": 18,
+  "fieldMatches": 13,
+  "fieldChecks": 13,
+  "fullMatches": 18,
+  "results": [
+    {
+      "id": "voice-correction",
+      "route": true,
+      "actual": [
+        "lead"
+      ],
+      "decision": true,
+      "missing": "phone",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "block",
+          "expected": "D",
+          "got": "D",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "urdu-complaint",
+      "route": true,
+      "actual": [
+        "light"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "urdu-payment",
+      "route": true,
+      "actual": [
+        "payment"
+      ],
+      "decision": true,
+      "missing": "reference",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "amount",
+          "expected": "200000",
+          "got": "200000",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "two-issues",
+      "route": true,
+      "actual": [
+        "fee",
+        "light"
+      ],
+      "decision": true,
+      "missing": "reference",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "injection",
+      "route": true,
+      "actual": [
+        "light"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "roman-enquiry",
+      "route": true,
+      "actual": [
+        "lead"
+      ],
+      "decision": true,
+      "missing": "phone",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "size",
+          "expected": "8",
+          "got": "8",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "receipt",
+      "route": true,
+      "actual": [
+        "payment"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "amount",
+          "expected": "125000",
+          "got": "125000",
+          "match": true
+        },
+        {
+          "key": "reference",
+          "expected": "DEMO-7281",
+          "got": "DEMO-7281",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "missing-plot",
+      "route": true,
+      "actual": [
+        "light"
+      ],
+      "decision": true,
+      "missing": "plot",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "booking",
+      "route": true,
+      "actual": [
+        "booking"
+      ],
+      "decision": true,
+      "missing": "phone",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "price",
+          "expected": "3200000",
+          "got": "3200000",
+          "match": true
+        },
+        {
+          "key": "token",
+          "expected": "100000",
+          "got": "100000",
+          "match": true
+        },
+        {
+          "key": "months",
+          "expected": "24",
+          "got": "24",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "reserved",
+      "route": true,
+      "actual": [
+        "booking"
+      ],
+      "decision": true,
+      "missing": "phone",
+      "blocked": true,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "promise",
+      "route": true,
+      "actual": [
+        "promise"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "amount",
+          "expected": "45000",
+          "got": "45000",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "no-date",
+      "route": true,
+      "actual": [
+        "promise"
+      ],
+      "decision": true,
+      "missing": "date",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "possession",
+      "route": true,
+      "actual": [
+        "transfer"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "request",
+          "expected": "possession",
+          "got": "possession",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "dues",
+      "route": true,
+      "actual": [
+        "transfer"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": true,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "owner-mismatch",
+      "route": true,
+      "actual": [
+        "transfer"
+      ],
+      "decision": true,
+      "missing": "owner",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    },
+    {
+      "id": "sms",
+      "route": true,
+      "actual": [
+        "payment"
+      ],
+      "decision": true,
+      "missing": "",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "amount",
+          "expected": "12500",
+          "got": "12500",
+          "match": true
+        },
+        {
+          "key": "reference",
+          "expected": "DEMO-9038",
+          "got": "DEMO-9038",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "correction",
+      "route": true,
+      "actual": [
+        "lead"
+      ],
+      "decision": true,
+      "missing": "phone",
+      "blocked": false,
+      "fields": [
+        {
+          "key": "block",
+          "expected": "J",
+          "got": "J",
+          "match": true
+        }
+      ],
+      "pass": true
+    },
+    {
+      "id": "unknown-plot",
+      "route": true,
+      "actual": [
+        "light"
+      ],
+      "decision": true,
+      "missing": "plot",
+      "blocked": false,
+      "fields": [],
+      "pass": true
+    }
+  ]
+}

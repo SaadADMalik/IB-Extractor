@@ -1,0 +1,155 @@
+import { isPaymentCommitment } from "./intake";
+import {
+  fields,
+  required,
+  labels,
+  normalize,
+  problem,
+  money,
+  type Field,
+  type Issue,
+  type Kind,
+} from "../shared";
+import { lookup, type Tool } from "./tools";
+import { Db } from "./db";
+import { BadRequestException } from "@nestjs/common";
+import { z } from "zod";
+export const detailsSchema = z.record(
+  z.string().max(40),
+  z.string().trim().max(120),
+);
+export function clean(kind: Kind, raw: unknown) {
+  const r = detailsSchema.safeParse(raw);
+  if (!r.success) throw new BadRequestException("Invalid field values.");
+  const result: Issue["details"] = {};
+  for (const key of fields[kind]) {
+    const value = normalize(key, r.data[key] || "");
+    if (value) result[key] = value;
+  }
+  return result;
+}
+export async function review(db: Db, plot: string, i: Issue) {
+  const checks: string[] = [];
+  const d = i.details;
+  const get = async (name: Tool, query = plot) => lookup(db, name, { query });
+  let blocked = "",
+    missing = "",
+    question = "";
+  function ask(key: string, q: string) {
+    if (!missing) {
+      missing = key;
+      question = q;
+    }
+  }
+  function block(reason: string) {
+    blocked ||= reason;
+  }
+  if (i.kind === "promise" && !isPaymentCommitment(i.evidence))
+    block("No explicit commitment to pay was found in the original evidence.");
+  if (!plot && i.kind !== "lead")
+    ask(
+      "plot",
+      "Which plot is this about? Please include the block, for example A-133.",
+    );
+  if (plot) {
+    const p = await get("lookupPlot");
+    if (!p)
+      ask(
+        "plot",
+        "That plot was not found. Please check the block and plot number.",
+      );
+    else {
+      checks.push(plot + " · " + p.marla + " marla · " + p.status);
+      if (i.kind === "booking") {
+        if (p.status !== "available")
+          block("Plot is unavailable. Confirm an alternative with the sender.");
+        if (d.size && Number(d.size) !== p.marla)
+          block("Requested size does not match the plot register.");
+        if (
+          (
+            await db.query(
+              "SELECT id FROM filings WHERE plot=$1 AND kind='booking'",
+              [plot],
+            )
+          ).length
+        )
+          block("A booking request has already been filed for this plot.");
+      }
+      if (["transfer", "promise"].includes(i.kind)) {
+        const owner = await get("lookupOwner");
+        checks.push(
+          owner ? "Registered owner · " + owner.owner : "No registered owner",
+        );
+        if (!owner) block("No registered owner on file.");
+        else if (d.owner && d.owner.toLowerCase() !== owner.owner.toLowerCase())
+          ask(
+            "owner",
+            "Please confirm the full name on the ownership documents.",
+          );
+      }
+      if (["fee", "payment", "promise", "transfer"].includes(i.kind)) {
+        const dues = await get("lookupDues");
+        checks.push(dues.ledger + " · PKR " + money(dues.dues_pkr) + " due");
+        if (i.kind === "transfer" && dues.dues_pkr > 0)
+          block(
+            "Outstanding dues require clearance before transfer or possession.",
+          );
+        if (i.kind === "promise" && Number(d.amount) > dues.dues_pkr)
+          block("Promised amount exceeds the recorded dues.");
+      }
+    }
+  }
+  if (i.kind === "booking" && d.dealer) {
+    const dealer = await get("lookupDealer", d.dealer);
+    checks.push(
+      dealer
+        ? dealer.name +
+            " · " +
+            (dealer.active ? "active" : "inactive") +
+            " · " +
+            dealer.representative
+        : "No matching dealer",
+    );
+    if (!dealer)
+      ask("dealer", "Please confirm the registered dealer agency name.");
+    else if (!dealer.active) block("Dealer registration is inactive.");
+    else if (
+      d.agent &&
+      d.agent.toLowerCase() !== dealer.representative.toLowerCase()
+    )
+      ask("agent", "Please confirm the dealer representative’s name.");
+  }
+  for (const key of fields[i.kind]) {
+    if (d[key] && problem(key, d[key]!)) ask(key, problem(key, d[key]!));
+  }
+  for (const key of required[i.kind])
+    if (!d[key])
+      ask(key, "Please share the " + labels[key].toLowerCase() + ".");
+  if (d.request === "transfer" && !d.buyer)
+    ask("buyer", "Who is the new owner?");
+  if (["fee", "payment"].includes(i.kind)) {
+    if (!i.reference || problem("reference", i.reference))
+      ask("reference", "Is payment ka reference number share kar dein?");
+    else if (
+      i.kind === "payment" &&
+      (
+        await db.query(
+          "SELECT id FROM filings WHERE kind='payment' AND lower(reference)=lower($1)",
+          [i.reference],
+        )
+      ).length
+    )
+      block("Payment reference already filed.");
+  }
+  if (d.price && d.token) {
+    if (Number(d.token) > Number(d.price)) block("Token exceeds the price.");
+    else
+      checks.push(
+        "Reported balance · PKR " +
+          money(String(Number(d.price) - Number(d.token))),
+      );
+  }
+  if (d.min && d.max && Number(d.min) > Number(d.max))
+    block("Budget minimum exceeds maximum.");
+  return { ...i, checks, blocked, missing, question };
+}

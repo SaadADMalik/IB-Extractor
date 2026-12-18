@@ -1,0 +1,42 @@
+{
+  "name": "one-inbox",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k \"npm:api\" \"next dev --webpack -H 127.0.0.1\"",
+    "api": "tsx server/main.ts",
+    "build": "next build --webpack",
+    "test": "tsx --test server/*.test.ts",
+    "check": "tsc --noEmit",
+    "e2e": "playwright test",
+    "mcp": "tsx server/mcp.ts",
+    "evaluate": "tsx eval/run.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@fontsource/dm-sans": "^5",
+    "@fontsource/source-serif-4": "^5",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "@nestjs/platform-express": "^11",
+    "lucide-react": "latest",
+    "next": "^16",
+    "pg": "^8",
+    "react": "^19",
+    "react-dom": "^19",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1",
+    "@types/node": "^24",
+    "@types/pg": "^8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "concurrently": "^9",
+    "prettier": "^3.10.3",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
+}
