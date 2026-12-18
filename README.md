@@ -86,6 +86,18 @@ npm run e2e
 
 The browser tests use Microsoft Edge and launch isolated servers on ports 3100 and 4199 with an in-memory database. Run the build before browser tests. The Gemini adapter test uses a simulated response.
 
+## GitHub Actions workflow map
+
+The [checks workflow](.github/workflows/ci.yml) runs on pull requests, pushes to main and manual dispatch. It has read-only repository access. No Gemini key, external database or deployment secrets are required.
+
+| Check | What it verifies | Local equivalent |
+| --- | --- | --- |
+| Unit and integration | TypeScript, field normalization, invoice scope, missing information, injection safeguards, plot rechecks and MCP tool parity | `npm run check` and `npm test` |
+| Browser E2E | Production build, sender and staff handoff, authentication, approvals, duplicate prevention, corrections, mobile layout, voice and receipt previews | `npm run build` and `npm run e2e` |
+| Secret scan | Tracked environment and database files plus a redacted scan of fetched Git history | `gitleaks git --log-opts="--all" --redact` |
+
+CI uses Chromium with a simulated microphone and an isolated in-memory PostgreSQL database. Install Chromium locally with `npx playwright install chromium` on non-Windows systems. Windows development uses Edge. Live model evaluation stays manual because it sends sample data to the provider and consumes API quota.
+
 ## Current boundaries
 
 Local prototype only. One shared demo staff password. Use separate browser profiles for sender and staff. The server checks proposal identity, evidence, route, version and plot against the pending draft. Only the approval endpoint writes a filing. Pending messages and replies live only in the single API process and disappear on restart. Staff edits and sender tokens live in their browser tabs and reset on refresh. Staff endpoints require a session. Per-user identity, audit history and production login hardening remain in Phase 4. The ledger contains demo descriptions, not verified payment transactions. Live channel integration and deployment remain outside this milestone.

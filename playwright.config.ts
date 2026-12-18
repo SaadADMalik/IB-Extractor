@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 30000,
   use: {
     baseURL: "http://127.0.0.1:3100",
-    channel: "msedge",
+    channel: process.env.CI || process.platform !== "win32" ? undefined : "msedge",
     launchOptions: {
       args: [
         "--use-fake-device-for-media-stream",
