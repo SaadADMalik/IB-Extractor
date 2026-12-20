@@ -1,0 +1,10 @@
+{
+  "doc1.png": "https://raw.githubusercontent.com/DrewKraken/invoice-extraction-benchmark/HEAD/corpus/v1/documents/handwritten-invoice-book-neat-1.jpg",
+  "doc2.png": "https://raw.githubusercontent.com/DrewKraken/invoice-extraction-benchmark/HEAD/corpus/v1/documents/handwritten-invoice-book-poor-7.jpg",
+  "doc3.png": "https://raw.githubusercontent.com/Azure-Samples/cognitive-services-REST-api-samples/master/curl/form-recognizer/sample-invoice.pdf",
+  "doc4.png": "https://learn.microsoft.com/en-us/microsoft-365/commerce/media/understand-your-mca-invoice/mca-invoice-p1.png?view=o365-worldwide",
+  "doc5.png": "https://learn.microsoft.com/en-us/azure/cost-management-billing/understand/media/review-individual-bill/invoice-usage-charge.png",
+  "doc6.png": "https://raw.githubusercontent.com/DrewKraken/invoice-extraction-benchmark/HEAD/corpus/v1/documents/handwritten-invoice-book-average-4.jpg",
+  "doc7.png": "https://raw.githubusercontent.com/DrewKraken/invoice-extraction-benchmark/HEAD/corpus/v1/documents/handwritten-invoice-book-poor-8.jpg",
+  "doc8.png": "https://learn.microsoft.com/en-us/microsoft-365/commerce/media/understand-your-mca-invoice/mca-invoice-p2.png?view=o365-worldwide"
+}

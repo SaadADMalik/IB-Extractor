@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Capture, Preview, demoSelection, Selected } from "../media";
 import { Send } from "lucide-react";
 import { sample, examples, labels, Field } from "../../shared";
@@ -30,7 +30,7 @@ export default function Sender() {
     [error, warn] = useState(""),
     [busy, lock] = useState(false);
   useEffect(() => {
-    if (!token || state.closed) return;
+    if (!token || busy || state.closed) return;
     let stopped = false,
       timer: ReturnType<typeof setTimeout>;
     async function check() {
@@ -47,7 +47,12 @@ export default function Sender() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [token, state.closed]);
+  }, [token, busy, state.closed]);
+  const attempt = useRef<{
+    text: string;
+    attachment?: Selected;
+    id: string;
+  } | null>(null);
   async function send() {
     lock(true);
     warn("");
@@ -63,16 +68,21 @@ export default function Sender() {
         );
         answer("");
       } else {
+        if (
+          !attempt.current ||
+          attempt.current.text !== text ||
+          attempt.current.attachment !== attachment
+        )
+          attempt.current = { text, attachment, id: crypto.randomUUID() };
         const sent = await post("send", {
+          requestId: attempt.current.id,
           source: text.trim(),
-          offline: attachment
-            ? !!attachment.demo
-            : Object.values(examples).includes(text.trim()),
           media: attachment?.media,
           demo: attachment?.demo,
         });
-        update(await post("thread", sent));
+        attempt.current = null;
         track(sent.token);
+        update(await post("thread", sent));
       }
     } catch (e) {
       warn((e as Error).message);
@@ -144,22 +154,18 @@ export default function Sender() {
               placeholder={
                 attachment?.demo
                   ? "Sample ready to send"
-                  : attachment
-                    ? "Optional note or plot number"
-                    : "Salam, plot A-133…"
+                  : attachment?.media?.mime.startsWith("audio/")
+                    ? "Optional note. For exact spelling, type Owner: followed by the full name on its own line."
+                    : attachment
+                      ? "Optional note or plot number"
+                      : "Salam, plot A-133…"
               }
               maxLength={3000}
               value={text}
               onChange={(e) => type(e.target.value)}
             />
             <p>
-              {(
-                attachment
-                  ? !!attachment.demo
-                  : Object.values(examples).includes(text.trim())
-              )
-                ? "Sample mode · Processed locally."
-                : "Live mode · Your message and attachment go to Gemini. Use fictional details only."}
+              All messages and samples go to Gemini. Use fictional data only.
             </p>
             <button
               className="primary"

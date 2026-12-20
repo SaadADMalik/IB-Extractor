@@ -1,3 +1,4 @@
+import { record } from "./activity";
 import { z } from "zod";
 import type { Db } from "./db";
 const sql = {
@@ -20,8 +21,15 @@ export const descriptions = {
 export const input = z
   .object({ query: z.string().trim().min(1).max(100) })
   .strict();
-export async function lookup(db: Db, name: Tool, args: unknown) {
+export async function lookup(
+  db: Db,
+  name: Tool,
+  args: unknown,
+  actor: "agent" | "register" = "register",
+) {
   if (!names.includes(name)) throw Error("Unsupported lookup");
   const { query } = input.parse(args);
-  return (await db.query(sql[name], [query]))[0] ?? null;
+  const row = (await db.query(sql[name], [query]))[0] ?? null;
+  record({ type: "tool", actor, name, found: row !== null });
+  return row;
 }

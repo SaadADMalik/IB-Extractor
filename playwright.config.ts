@@ -5,7 +5,8 @@ export default defineConfig({
   timeout: 30000,
   use: {
     baseURL: "http://127.0.0.1:3100",
-    channel: process.env.CI || process.platform !== "win32" ? undefined : "msedge",
+    channel:
+      process.env.CI || process.platform !== "win32" ? undefined : "msedge",
     launchOptions: {
       args: [
         "--use-fake-device-for-media-stream",
@@ -15,11 +16,11 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "node node_modules/tsx/dist/cli.mjs server/main.ts",
+      command: "node --import tsx e2e/api.ts",
       env: {
         API_PORT: "4199",
         NODE_ENV: "test",
-        GEMINI_API_KEY: "",
+        GEMINI_API_KEY: "isolated-test",
         STAFF_PASSWORD: "test-only",
         DATA_DIR: "memory://",
         DATABASE_URL: "",
@@ -29,7 +30,7 @@ export default defineConfig({
     {
       command:
         "node node_modules/next/dist/bin/next start -p 3100 -H 127.0.0.1",
-      env: { API_PORT: "4199" },
+      env: { API_PORT: "4199", LOCAL_DEMO: "true" },
       url: "http://127.0.0.1:3100",
     },
   ],

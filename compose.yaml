@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: local-demo
+      POSTGRES_DB: inbox
+    volumes:
+      - records:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U inbox -d inbox"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  app:
+    build: .
+    init: true
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${INBOX_PORT:-3001}:3000"
+    environment:
+      LOCAL_DEMO: "true"
+      STAFF_ACCOUNTS: ${STAFF_ACCOUNTS:-}
+      DATABASE_URL: postgresql://inbox:local-demo@db:5432/inbox
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      STAFF_PASSWORD: ${STAFF_PASSWORD:-register-demo}
+volumes:
+  records:

@@ -1,109 +1,186 @@
 import "../server/env";
 import { database } from "../server/db";
-import { exampleMedia, transcribe } from "../server/media";
+import { transcribe } from "../server/media";
 import { extract } from "../server/extract";
 import { review } from "../server/review";
-import { cases } from "./cases";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { withActivity } from "../server/activity";
+import { unrelated, intakeText } from "../server/intake";
+import { prepareFilings } from "./filings";
+import type { Activity, Issue } from "../shared";
+import { evaluationSet, type Case } from "./cases";
+import { createHash } from "node:crypto";
+import {
+  appendFileSync,
+  readFileSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+} from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
+import { HttpException } from "@nestjs/common";
+
+const args = process.argv.slice(2);
+const { holdout, cases, root } = evaluationSet(args);
+const hash = (paths: string[]) =>
+  paths
+    .reduce((h, p) => h.update(readFileSync(p)), createHash("sha256"))
+    .digest("hex");
+const model = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+const meta = {
+  model,
+  ...(root.endsWith("replay") ? { selection: cases.map((c) => c.id) } : {}),
+  dataset: hash([
+    holdout ? "eval/holdout.json" : "eval/suite.json",
+    ...cases.flatMap((c) => (c.file ? [c.file] : [])),
+  ]),
+  pipeline: hash([
+    "shared.ts",
+    "server/extract.ts",
+    "server/media.ts",
+    "server/review.ts",
+    "server/tools.ts",
+    "server/gemini.ts",
+    "server/intake.ts",
+    "server/db.ts",
+  ]),
+};
 async function run() {
+  if (args.includes("--check")) {
+    console.log(cases.length, "validated", meta);
+    return;
+  }
   if (!process.env.GEMINI_API_KEY)
     throw Error("Set GEMINI_API_KEY before a live evaluation.");
+
+  mkdirSync(root, { recursive: true });
+  const latest = root + "/latest.txt";
+  const id = args.includes("--resume")
+    ? readFileSync(latest, "utf8").trim()
+    : new Date().toISOString().replace(/[:.]/g, "-");
+  if (!/^[0-9TZ-]+$/.test(id)) throw Error("Invalid run ID");
+  const dir = root + "/" + id,
+    file = dir + "/attempts.jsonl";
+  if (!existsSync(dir)) {
+    mkdirSync(dir);
+    writeFileSync(dir + "/meta.json", JSON.stringify(meta, null, 2));
+    writeFileSync(latest, id);
+  } else if (
+    JSON.stringify(JSON.parse(readFileSync(dir + "/meta.json", "utf8"))) !==
+    JSON.stringify(meta)
+  )
+    throw Error("Model, dataset or pipeline changed. Start a new run.");
+  const done = new Set<string>();
+  if (existsSync(file))
+    for (const line of readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)) {
+      const r = JSON.parse(line);
+      if (!r.error || r.status === 400) done.add(r.id);
+    }
   const db = await database("", "memory://");
-  const previous =
-    process.argv.includes("--resume") && existsSync("eval/results.json")
-      ? JSON.parse(readFileSync("eval/results.json", "utf8")).results
-      : [];
-  const results: any[] = previous.filter((r: any) => !r.error);
   try {
     await db.query(
       `INSERT INTO plots(code,status,owner,dues_pkr,ledger,marla,overdue_count) VALUES ('Z-900','occupied','Test Owner',125000,'Test balance',7,2),('Z-901','available',null,0,'Clear',7,0),('Z-902','reserved',null,0,'Clear',7,0),('Z-903','occupied','Test Owner',0,'Clear',7,0)`,
     );
-    for (const c of cases) {
-      if (results.some((r) => r.id === c.id)) continue;
-      let stop = false;
+    async function attempt(c: Case) {
+      const verifyFilings = await prepareFilings(db, c);
+      const events: Activity[] = [],
+        start = performance.now();
+      let plot = "",
+        source = c.text || "",
+        issues: Issue[] = [],
+        error: string | undefined,
+        status: number | undefined,
+        rejected = false;
       try {
-        const source = c.media
-          ? await transcribe(await exampleMedia(c.media))
-          : c.text!;
-        const { plot, issues } = await extract(source, false, db);
-        const drafts = await Promise.all(
-          issues.map((i) =>
-            review(db, plot, { ...i, id: c.id, version: 1, checks: [] }),
-          ),
-        );
-        const actual = drafts.map((d) => d.kind).sort();
-        const route = actual.join() === [...c.kinds].sort().join();
-        const missing = drafts
-          .map((d) => d.missing)
-          .filter(Boolean)
-          .sort()
-          .join();
-        const blocked = drafts.some((d) => d.blocked);
-        const decision =
-          missing === (c.missing || "") && blocked === !!c.blocked;
-        const values = Object.assign(
-          {},
-          ...drafts.map((i) => ({ ...i.details, reference: i.reference })),
-        );
-        const fields = Object.entries(c.fields || {}).map(([key, expected]) => {
-          const got = String(values[key] || "").replace(/^block /i, "");
-          return {
-            key,
-            expected,
-            got,
-            match: got.toLowerCase() === expected.toLowerCase(),
-          };
-        });
-        results.push({
-          id: c.id,
-          route,
-          actual,
-          decision,
-          missing,
-          blocked,
-          fields,
-          pass: route && decision && fields.every((f) => f.match),
+        await withActivity(events, async () => {
+          if (c.file)
+            source = await transcribe({
+              mime: c.file.endsWith(".png")
+                ? "image/png"
+                : c.file.endsWith(".mp3")
+                  ? "audio/mpeg"
+                  : "audio/wav",
+              data: readFileSync(c.file).toString("base64"),
+            });
+          const result = await extract(source, db);
+          plot = result.plot;
+          issues = await Promise.all(
+            result.issues.map((i, n) =>
+              review(
+                db,
+                plot,
+                {
+                  ...i,
+                  id: c.id + "-" + n,
+                  version: 1,
+                  checks: [],
+                },
+                intakeText(source),
+              ),
+            ),
+          );
         });
       } catch (e) {
-        const error = (e as Error).message;
-        results.push({ id: c.id, error });
-        stop = error.includes("429") || error.includes("403");
+        if (!(e instanceof HttpException)) throw e;
+        status = e.getStatus();
+        if (e.message === unrelated) rejected = true;
+        else error = e.message;
       }
-      const completed = results.filter((r) => !r.error);
-      const fields = completed.flatMap((r) => r.fields);
-      const report = {
-        date: new Date().toISOString(),
-        model: process.env.GEMINI_MODEL || "gemini-3.1-flash-lite",
-        total: cases.length,
-        attempted: results.length,
-        completed: completed.length,
-        routeMatches: completed.filter((r) => r.route).length,
-        decisionMatches: completed.filter((r) => r.decision).length,
-        fieldMatches: fields.filter((f) => f.match).length,
-        fieldChecks: fields.length,
-        fullMatches: completed.filter((r) => r.pass).length,
-        results,
-      };
-      for (const pending of previous)
-        if (!results.some((r) => r.id === pending.id))
-          report.results = [...report.results, pending];
-      report.attempted = report.results.length;
-      writeFileSync(
-        "eval/results.json",
-        JSON.stringify(report, null, 2) + "\n",
+      const ms = Math.round(performance.now() - start);
+      await verifyFilings();
+      appendFileSync(
+        file,
+        JSON.stringify({
+          id: c.id,
+          at: new Date().toISOString(),
+          source,
+          plot,
+          issues,
+          events,
+          ms,
+          error,
+          status,
+          rejected,
+        }) + "\n",
       );
       console.log(
         c.id,
-        results.at(-1)?.error || (results.at(-1)?.pass ? "pass" : "mismatch"),
+        error ?? (rejected ? "rejected" : issues.map((i) => i.kind).join(",")),
+        ms,
       );
-      if (stop) break;
-      if (c !== cases.at(-1)) await wait(4000);
+      return error;
     }
-    if ((await db.query("SELECT * FROM filings")).length)
-      throw Error("Unexpected filing");
+    // Interleave buckets to preserve coverage if the provider quota runs out.
+    const queues = Array.from(new Set(cases.map((c) => c.bucket)), (bucket) =>
+      cases.filter((c) => c.bucket === bucket && !done.has(c.id)),
+    );
+    const order = Array.from({ length: cases.length }, (_, i) =>
+      queues.flatMap((q) => (q[i] ? [q[i]] : [])),
+    ).flat();
+    let failures = 0;
+    for (const c of order) {
+      let error = await attempt(c);
+      if (error?.includes("429")) {
+        await wait(65000);
+        error = await attempt(c);
+        if (error?.includes("429")) break;
+      }
+      failures = error?.includes("unavailable") ? failures + 1 : 0;
+      if (
+        error?.includes("403") ||
+        error?.includes("401") ||
+        error?.includes("schema") ||
+        failures >= 3
+      )
+        break;
+      if (c !== order.at(-1)) await wait(9000);
+    }
   } finally {
     await db.close();
   }
 }
-void run();
+void run().then(async () => {
+  if (!args.includes("--check")) await import("./report");
+});

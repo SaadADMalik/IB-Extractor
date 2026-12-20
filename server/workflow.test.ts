@@ -1,10 +1,11 @@
+import { fixture } from "../e2e/fixtures";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { extract, validate } from "./extract";
 import { sample } from "../shared";
 import { database } from "./db";
 test("sample splits into independent issues", async () => {
-  const result = await extract(sample, true);
+  const result = validate(sample, fixture(sample));
   assert.deepEqual(
     result.issues.map((i) => i.kind),
     ["fee", "light"],
@@ -45,7 +46,11 @@ test("Gemini adapter validates response and strips unexpected instructions", asy
   };
   t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
-    assert.equal(body.contents[0].parts[0].text, source);
+    assert.equal(body.contents[0].role, "user");
+    assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), {
+      msg: "D-42 streetlight broken.",
+    });
+    assert.ok(!body.systemInstruction.parts[0].text.includes("D-42"));
     assert.equal(body.generationConfig.responseMimeType, "application/json");
     return Response.json({
       candidates: [
@@ -57,7 +62,7 @@ test("Gemini adapter validates response and strips unexpected instructions", asy
       ],
     });
   });
-  assert.deepEqual((await extract(source, false)).issues[0], {
+  assert.deepEqual((await extract(source)).issues[0], {
     ...result.issues[0],
     details: {},
     reference: "",
