@@ -1,6 +1,7 @@
 import { generate } from "./gemini";
 import {
   intakeText,
+  looksLikeMobile,
   paymentContext,
   recoverFields,
   checkScope,
@@ -10,6 +11,7 @@ import {
 import {
   digits,
   financialSummary,
+  usesReference,
   type Field,
   type FieldSources,
   normalize,
@@ -22,13 +24,81 @@ import { descriptions, input, lookup, names, type Tool } from "./tools";
 import type { Db } from "./db";
 import { clean } from "./review";
 
+// Apply the same identifier roles before tool calls and during final validation.
+function identifiers(source: string) {
+  const text = digits(source).toUpperCase();
+  const plots = new Set<string>(),
+    ambiguous = new Set<string>(),
+    references = new Set<string>(),
+    other = new Set<string>();
+  for (const m of text.matchAll(/(?<![\w-])[A-Z]-\d{1,5}(?![\w-])/g)) {
+    const prefix = text
+      .slice(Math.max(0, m.index - 90), m.index)
+      .replace(/(?:\b(?:IS|HAI|THA)|ہے)?\s*[:#=-]*\s*$/, "")
+      .trimEnd();
+    if (
+      /(?:\b(?:REF(?:ERENCE)?|TXN|TRANSACTION|RECEIPT|UTR|RRN)|ریفرنس|رسید)(?:\s*(?:NO\.?|NUMBER|ID|NUM|نمبر))?$/.test(
+        prefix,
+      )
+    )
+      references.add(m[0]);
+    else if (
+      /\b(?:INVOICE|ACCOUNT|ORDER|CHEQUE|CHECK|FILE|BANK CODE|ID)(?:\s*(?:NO\.?|NUMBER|ID))?$/.test(
+        prefix,
+      ) &&
+      !/\bPLOT ID$/.test(prefix)
+    )
+      other.add(m[0]);
+    // Require property context or the conventional leading plot shorthand.
+    // Unknown labels cannot authorize a lookup, even if the model says "plot".
+    else if (
+      !text.slice(0, m.index).trim() ||
+      /(?:\bPLOT|پلاٹ)(?:\s*(?:NO\.?|NUMBER|ID|CODE|نمبر))?$/.test(prefix) ||
+      /\b(?:BOOK|RESERVE|TRANSFER|FOR|AT|OF|NEAR|SE|ON|IN)$/.test(prefix) ||
+      /^\s+(?:OWNER|KI|KA|KE|MEIN|BOOK|PLOT|کے|کی|کا)(?!\p{L})/u.test(
+        text.slice(m.index + m[0].length),
+      )
+    )
+      plots.add(m[0]);
+    else ambiguous.add(m[0]);
+  }
+  return { plots, references, other, ambiguous };
+}
+// Inspect adjacent values, so correcting a reference doesn't invalidate money.
+function corrections(source: string) {
+  let amount = false;
+  const superseded = new Set<string>();
+  const text = digits(source);
+  for (const match of text.matchAll(
+    /\b(?:sorry|correction|i meant|actually|nahi+|nahin|instead)\b|نہیں/gi,
+  )) {
+    const before = text.slice(0, match.index).replace(/[\s,،.]+$/, "");
+    const after = text
+      .slice(match.index + match[0].length)
+      .replace(/^[\s,:،-]*(?:i meant\s+)?/i, "");
+    const previous = before.match(/[\w-]+$/)?.[0];
+    if (
+      previous &&
+      /\d/.test(previous) &&
+      (/[a-z-]/i.test(previous) ||
+        /\b(?:ref(?:erence)?|txn|receipt)\s*[:#]?\s*\d+$/i.test(before))
+    ) {
+      superseded.add(previous.toUpperCase());
+    } else if (
+      /\d(?:\s*(?:lac|lakh|pkr|rupees?|ہزار|لاکھ))?$/i.test(before) &&
+      /^(?:(?:pkr|rs\.?|روپے)\s*)?\d/i.test(after)
+    )
+      amount = true;
+  }
+  return { amount, superseded };
+}
 function matchesQuery(source: string, name: Tool, query: string) {
   const text = digits(source).toLowerCase();
   const literal = digits(query).toLowerCase();
   if (name !== "lookupDealer")
     return (
       /^[a-z]-\d{1,5}$/i.test(query) &&
-      (text.match(/\b[a-z]-\d{1,5}\b/g) ?? ([] as string[])).includes(literal)
+      identifiers(source).plots.has(literal.toUpperCase())
     );
   return exactSpan(text, literal) !== undefined;
 }
@@ -79,7 +149,9 @@ export function validate(source: string, raw: unknown) {
   if (!r.success)
     throw new BadRequestException("Could not read the result. Please retry.");
   checkScope(source);
-  const { plot } = r.data;
+  const { plots, references, other, ambiguous } = identifiers(source);
+  const corrected = corrections(source);
+  const proposedPlot = digits(r.data.plot).trim().toUpperCase();
   const proposed = r.data.issues.filter(
     (i) => i.kind !== "promise" || isPaymentCommitment(i.evidence),
   );
@@ -91,11 +163,14 @@ export function validate(source: string, raw: unknown) {
     throw new BadRequestException(
       "Please describe the booking, payment, collection, complaint, enquiry or transfer you need help with.",
     );
-  const codes: string[] =
-    digits(source)
-      .toUpperCase()
-      .match(/\b[A-Z]-\d{1,5}\b/g) || [];
-  if (new Set(codes).size > 1 || (plot && !codes.includes(plot)))
+  if (
+    new Set([...plots, ...ambiguous]).size > 1 ||
+    (proposedPlot &&
+      !plots.has(proposedPlot) &&
+      !ambiguous.has(proposedPlot) &&
+      !references.has(proposedPlot) &&
+      !other.has(proposedPlot))
+  )
     throw new BadRequestException(
       "Please send a separate message for each plot, for example A-133.",
     );
@@ -152,8 +227,9 @@ export function validate(source: string, raw: unknown) {
     throw new BadRequestException(
       "Unable to verify the quoted text. Please rephrase.",
     );
+  const plot = [...plots][0] ?? "";
   return {
-    plot: plot || codes[0] || "",
+    plot,
     issues: issues.map((issue) => {
       const { values, reference, ...i } = issue;
       const context = contexts.get(issue) ?? source;
@@ -178,7 +254,40 @@ export function validate(source: string, raw: unknown) {
       }
       const details = clean(i.kind, quotes);
       recoverFields(i.kind, details, source, i.evidence, quotes);
+      if (i.kind === "lead") {
+        const blocks = [...source.matchAll(/(?:\bblock|بلاک)\s+([a-z])\b/gi)];
+        if (new Set(blocks.map((m) => m[1].toUpperCase())).size > 1) {
+          const last = blocks.at(-1)!;
+          const between = source.slice(blocks.at(-2)!.index, last.index);
+          if (
+            blocks.length === 2 &&
+            /(?:\b(?:nahi+|nahin|sorry|i meant|instead|actually)\b|نہیں)[\s,،.]*$/i.test(
+              between,
+            ) &&
+            !/^\s*(?:not\b|nahi|نہیں)/i.test(
+              source.slice(last.index + last[0].length),
+            )
+          ) {
+            details.block = quotes.block = last[0];
+            clarify.delete("block");
+          } else clarify.add("block");
+        }
+      }
       if (i.kind === "lead" || i.kind === "booking") {
+        const clients = [
+          ...source.matchAll(/\b(?:client|customer|buyer)\s*[:=-]\s*/gi),
+        ];
+        const client = quotes.client?.toLowerCase();
+        if (
+          clients.length > 1 ||
+          (client &&
+            clients.length === 1 &&
+            !source
+              .slice(clients[0].index + clients[0][0].length)
+              .toLowerCase()
+              .startsWith(client))
+        )
+          clarify.add("client");
         if (
           /\b\d+\s*(?:marlas?|marle|marlay|مرلہ|مرلے)?\s*(?:or|ya|یا)\s*\d+\s*(?:marlas?|marle|marlay|مرلہ|مرلے)(?!\p{L})/iu.test(
             digits(source),
@@ -200,6 +309,8 @@ export function validate(source: string, raw: unknown) {
         )
       )
         clarify.add("amount");
+      if ((i.kind === "payment" || i.kind === "promise") && corrected.amount)
+        clarify.add("amount");
       for (const key of clarify) delete details[key];
       const sources: FieldSources = {};
       for (const key of Object.keys(details) as Field[]) {
@@ -208,13 +319,16 @@ export function validate(source: string, raw: unknown) {
       }
       const ref =
         reference &&
-        ["fee", "payment"].includes(i.kind) &&
+        usesReference(i.kind) &&
         validRef(reference) &&
+        !corrected.superseded.has(reference.toUpperCase()) &&
         source.includes(reference) &&
         exactSpan(source, reference) &&
-        !/^(?:[a-z]-\d{1,5}|03\d{9})$/i.test(reference) &&
+        !looksLikeMobile(reference) &&
+        (!/^[a-z]-\d{1,5}$/i.test(reference) ||
+          references.has(reference.toUpperCase())) &&
         reference !== details.amount &&
-        reference.toUpperCase() !== (plot || codes[0])
+        reference.toUpperCase() !== plot
           ? reference
           : "";
       if (ref) sources.reference = { origin: "Message", quote: ref };
@@ -247,7 +361,10 @@ export async function extract(source: string, db?: Db) {
       ...config,
     });
   }
-  if (db && /\b[A-Z]-\d{1,5}\b|dealer|estate|realty/i.test(digits(source))) {
+  if (
+    db &&
+    (identifiers(source).plots.size || /dealer|estate|realty/i.test(source))
+  ) {
     const declarations = names.map((name) => ({
       name,
       description: descriptions[name],

@@ -26,6 +26,7 @@ import {
   kinds,
   fields,
   financialSummary,
+  usesReference,
   title,
   normalize,
   problem,
@@ -130,7 +131,8 @@ class Api {
       ),
     );
     sheet.plot = plot;
-    sheet.issues = updated;
+    // Apply only after all reviews succeed. History is keyed by issue identity.
+    updated.forEach((next, index) => Object.assign(sheet.issues[index], next));
   }
   @Post("reply") async reply(
     @Body()
@@ -369,8 +371,7 @@ class Api {
         candidate.summary === issue.summary
       )
         candidate.summary = title[candidate.kind];
-      if (!["payment", "fee"].includes(candidate.kind))
-        candidate.reference = "";
+      if (!usesReference(candidate.kind)) candidate.reference = "";
       const events: Activity[] = [];
       candidate.sources = {};
       for (const key of [...fields[candidate.kind], "reference" as const]) {
@@ -484,7 +485,7 @@ class Api {
           plot || null,
           kind,
           current.summary,
-          ["fee", "payment"].includes(kind) ? reference : "",
+          usesReference(kind) ? reference : "",
           evidence,
           JSON.stringify(current.details),
           sheet.id,

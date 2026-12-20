@@ -162,6 +162,8 @@ export type RecordRow = {
   audit?: { action: string; reviewer: string; at: string; version: number }[];
   details: Fields;
 };
+export const usesReference = (kind: Kind) =>
+  kind === "fee" || kind === "payment";
 export const validRef = (s: string) =>
   /^(?=.*\d)[a-z0-9-]{4,64}$/i.test(s.trim());
 export const money = (v: string) => Number(v).toLocaleString("en-PK");

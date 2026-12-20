@@ -110,12 +110,18 @@ export function isPaymentCommitment(evidence: string) {
 }
 
 // Only accept a complete, recognizable money token, never a fragment of a larger number.
+export function looksLikeMobile(value: string) {
+  return /^(?:0|(?:00|\+)?92)3\d{9}$/.test(
+    digits(value).replace(/[\s()-]/g, ""),
+  );
+}
 export function supportedMoney(source: string, value: string) {
   const normalized = normalize("amount", value);
   if (normalized !== "0" && problem("amount", normalized)) return false;
   const text = digits(source).toLowerCase();
   const literal = digits(value).toLowerCase().trim();
   if (!literal) return false;
+  if (looksLikeMobile(literal)) return false;
   for (
     let pos = text.indexOf(literal);
     pos >= 0;
@@ -124,7 +130,7 @@ export function supportedMoney(source: string, value: string) {
     const before = text.slice(0, pos),
       after = text.slice(pos + literal.length);
     if (
-      /\b(?:ref(?:erence)?|transaction id|phone|plot|account|date)\s*[:#-]?\s*$|[a-z\d]-$/i.test(
+      /\b(?:ref(?:erence)?|transaction id|phone|call|mobile|contact|whatsapp|plot|account|date)\s*[:#-]?\s*$|[a-z\d]-$/i.test(
         before,
       ) ||
       /^\s*(?:marlas?|marle|months?|years?|saal|days?|installments?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i.test(

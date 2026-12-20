@@ -22,6 +22,7 @@ import {
   kinds,
   fields,
   financialSummary,
+  usesReference,
   labels,
   Kind,
   title,
@@ -470,7 +471,7 @@ export default function Page() {
                               />
                             </label>
                           ))}
-                          {["fee", "payment"].includes(i.kind) && (
+                          {usesReference(i.kind) && (
                             <label>
                               {i.sources?.reference?.origin === "Reply"
                                 ? "Payment reference from reply"

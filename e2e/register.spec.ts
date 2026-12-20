@@ -4,6 +4,50 @@ test.beforeEach(async ({ request, page }) => {
   await request.post("/api/login", { data: { password: "test-only" } });
   await page.request.post("/api/login", { data: { password: "test-only" } });
 });
+test("plot reply preserves staff rechecks through approval", async ({
+  request,
+}) => {
+  const source = "Paid PKR 5000, transaction reference TX-8301";
+  const { token } = await (
+    await request.post("/api/send", { data: { source } })
+  ).json();
+  const latest = async () =>
+    (await (await request.get("/api/inbox")).json()).find(
+      (s: any) => s.source === source,
+    ).issues[0];
+  const draft = await latest();
+  expect(draft.missing).toBe("plot");
+  expect(
+    (await request.post("/api/revise", { data: draft })).ok(),
+  ).toBeTruthy();
+  const q = await (
+    await request.post("/api/thread", { data: { token } })
+  ).json();
+  expect(
+    (
+      await request.post("/api/reply", {
+        data: { token, ...q, reference: "A-133" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const ready = await latest();
+  const approve = () =>
+    request.post("/api/approve", {
+      headers: { "x-review": "confirm" },
+      data: { ...ready, plot: "A-133" },
+    });
+  const results = await Promise.all([approve(), approve()]);
+  const outcomes = await Promise.all(results.map((r) => r.json()));
+  expect(outcomes.filter((r) => r.inserted)).toHaveLength(1);
+  const rows = await (await request.get("/api/records")).json();
+  const matches = rows.filter((r: any) => r.reference === "TX-8301");
+  expect(matches).toHaveLength(1);
+  const row = matches[0];
+  expect(row.audit.map((e: any) => e.action)).toEqual([
+    "rechecked",
+    "approved",
+  ]);
+});
 test("two independent sessions exchange a question and file only on review", async ({
   page,
   browser,

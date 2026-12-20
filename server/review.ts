@@ -2,6 +2,7 @@ import { isPaymentCommitment } from "./intake";
 import {
   fields,
   financialSummary,
+  usesReference,
   required,
   labels,
   normalize,
@@ -132,7 +133,7 @@ export async function review(db: Db, plot: string, i: Issue) {
       ask(key, "Please share the " + labels[key].toLowerCase() + ".");
   if (d.request === "transfer" && !d.buyer)
     ask("buyer", "Who is the new owner?");
-  if (["fee", "payment"].includes(i.kind)) {
+  if (usesReference(i.kind)) {
     if (!i.reference || problem("reference", i.reference))
       ask("reference", "Is payment ka reference number share kar dein?");
     else if (

@@ -27,6 +27,13 @@ export function fixture(source: string) {
     reference,
     values: Object.entries(d).map(([key, value]) => ({ key, value })),
   });
+  if (source === "Paid PKR 5000, transaction reference TX-8301")
+    return {
+      plot: "",
+      issues: [
+        item("payment", "Payment", { amount: "5000" }, source, "TX-8301"),
+      ],
+    };
   if (source === mediaSamples.receipt.text)
     return {
       plot: "A-133",
