@@ -124,10 +124,25 @@ test("voice ranges require agreement and preserve the rest of the transcript", a
     "Block D, budget 75-80 lakh rupay.",
   );
   const conflicting = ["75-80 lakh", "70-90 lakh"];
-  await assert.rejects(
-    verifyBudget(source, async () => conflicting.shift()!),
-    /in writing/,
+  const uncertain = await verifyBudget(source, async () =>
+    conflicting.shift()!,
   );
+  assert.equal(uncertain, "Block D, budget [budget unclear] rupay.");
+  const lead = validate(uncertain, {
+    plot: "",
+    issues: [
+      {
+        kind: "lead",
+        summary: "Enquiry",
+        evidence: uncertain,
+        values: [{ key: "block", value: "Block D" }],
+      },
+    ],
+  }).issues[0];
+  assert.equal(lead.details.block, "Block D");
+  assert.ok(lead.clarify?.includes("max"));
+  assert.equal(lead.details.max, undefined);
+  assert.equal(lead.details.min, undefined);
   assert.equal(
     await verifyBudget("budget 4 million", async () => assert.fail()),
     "budget 4 million",
@@ -136,4 +151,23 @@ test("voice ranges require agreement and preserve the rest of the transcript", a
     await verifyBudget("Budget 75 se usi lakh", async () => "75-80 lakh"),
     "Budget 75-80 lakh",
   );
+});
+
+test("two single-amount readings correct a spurious range without changing the block", async () => {
+  const readings = ["46 lakh", "46 lac"];
+  const text = await verifyBudget(
+    "I want Block E, sorry, I meant Block F. My budget is 40-6 lakh rupees.",
+    async () => readings.shift()!,
+  );
+  assert.equal(
+    text,
+    "I want Block E, sorry, I meant Block F. My budget is 46 lakh rupees.",
+  );
+  const i = validate(text, {
+    plot: "",
+    issues: [{ kind: "lead", summary: "Enquiry", evidence: text }],
+  }).issues[0];
+  assert.equal(i.details.max, "4600000");
+  assert.equal(i.details.min, undefined);
+  assert.equal(i.details.block, "Block F");
 });

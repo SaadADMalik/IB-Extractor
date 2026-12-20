@@ -89,6 +89,14 @@ export function score(c: Case, r: Attempt) {
     );
   for (const [j, e] of c.issues.entries()) {
     const i = aligned[j];
+    if (
+      c.existingPayment &&
+      e.kind === "payment" &&
+      i?.blocked !== "Payment reference already filed."
+    ) {
+      decisions = false;
+      errors.push("Expected a duplicate payment hold");
+    }
     if (!i || (i.missing || "") !== e.missing || !!i.blocked !== e.blocked) {
       decisions = false;
       errors.push(

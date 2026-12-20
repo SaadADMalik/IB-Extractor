@@ -30,9 +30,39 @@ export function clean(kind: Kind, raw: unknown) {
   }
   return result;
 }
-export async function review(db: Db, plot: string, i: Issue) {
+function ownerExcerpt(
+  text: string,
+  name: string,
+  plot: string,
+  possession: boolean,
+) {
+  const at = text.toLowerCase().indexOf(name.toLowerCase());
+  if (at < 0) return;
+  const before = text.slice(0, at),
+    after = text.slice(at + name.length);
+  if (/[\p{L}\d]$/u.test(before) || /^[\p{L}\d]/u.test(after)) return;
+  const ownerLabel = /(?:\b(?:owner|malik)|مالک)\s*[:=-]?\s*$/i.test(before);
+  const namedPlot =
+    !before.trim() &&
+    after
+      .trimStart()
+      .toUpperCase()
+      .startsWith("OF " + plot.toUpperCase());
+  const self =
+    possession && /(?:\b(?:my name is|mera naam)|میرا نام)\s*$/i.test(before);
+  if (ownerLabel || namedPlot || self) return text.slice(at, at + name.length);
+}
+
+export async function review(
+  db: Db,
+  plot: string,
+  i: Issue,
+  original = i.evidence,
+  voiceCaption?: string,
+) {
   const checks: string[] = [];
-  const d = i.details;
+  const d = { ...i.details };
+  const sources = { ...i.sources };
   const get = async (name: Tool, query = plot) => lookup(db, name, { query });
   let blocked = "",
     missing = "",
@@ -79,6 +109,57 @@ export async function review(db: Db, plot: string, i: Issue) {
       }
       if (["transfer", "promise"].includes(i.kind)) {
         const owner = await get("lookupOwner");
+        // Typed spelling takes precedence over speech only when the sender
+        // explicitly labels a single owner and the register independently agrees.
+        if (owner && voiceCaption !== undefined && i.version <= 1) {
+          const names = [
+            ...voiceCaption.matchAll(
+              /^[ \t]*(?:owner|مالک)[ \t]*[:=][ \t]*([^\r\n]+)$/gim,
+            ),
+          ];
+          const typed = names.length === 1 ? names[0][1].trim() : "";
+          if (typed && typed.toLowerCase() === owner.owner.toLowerCase()) {
+            d.owner = typed;
+            sources.owner = { origin: "Message", quote: typed };
+          } else if (
+            typed ||
+            (d.owner && d.owner.toLowerCase() !== owner.owner.toLowerCase())
+          ) {
+            delete d.owner;
+            delete sources.owner;
+            ask(
+              "owner",
+              "Please type the full owner's name exactly as spelled on the ownership documents.",
+            );
+          }
+        }
+        // A register hit alone is not a sender claim. Only recover an exact
+        // self-identification or explicitly named owner on initial intake.
+        if (
+          owner &&
+          !d.owner &&
+          missing !== "owner" &&
+          !i.clarify?.includes("owner") &&
+          i.version <= 1
+        ) {
+          const quote = ownerExcerpt(
+            original,
+            owner.owner,
+            plot,
+            d.request === "possession",
+          );
+          if (quote) {
+            d.owner = quote;
+            sources.owner = { origin: "Message", quote };
+            if (
+              d.request === "possession" &&
+              d.buyer?.toLowerCase() === quote.toLowerCase()
+            ) {
+              delete d.buyer;
+              delete sources.buyer;
+            }
+          }
+        }
         checks.push(
           owner ? "Registered owner · " + owner.owner : "No registered owner",
         );
@@ -102,7 +183,24 @@ export async function review(db: Db, plot: string, i: Issue) {
     }
   }
   if (i.kind === "booking" && d.dealer) {
-    const dealer = await get("lookupDealer", d.dealer);
+    let dealer = await get("lookupDealer", d.dealer);
+    if (!dealer && i.version <= 1 && sources.dealer?.origin === "Message") {
+      const parts = sources.dealer.quote.split(/\s+[-–—]\s+|,\s+/);
+      if (parts.length === 2 && parts.every(Boolean)) {
+        const [agency, representative] = parts;
+        const match = await get("lookupDealer", agency);
+        if (
+          match &&
+          (!d.agent || d.agent.toLowerCase() === representative.toLowerCase())
+        ) {
+          dealer = match;
+          d.dealer = agency;
+          d.agent = representative;
+          sources.dealer = { origin: "Message", quote: agency };
+          sources.agent = { origin: "Message", quote: representative };
+        }
+      }
+    }
     checks.push(
       dealer
         ? dealer.name +
@@ -159,6 +257,8 @@ export async function review(db: Db, plot: string, i: Issue) {
     block("Budget minimum exceeds maximum.");
   return {
     ...i,
+    details: d,
+    sources,
     summary: financialSummary(i.kind, d) ?? i.summary,
     checks,
     blocked,

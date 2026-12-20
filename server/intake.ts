@@ -1,5 +1,11 @@
 import { BadRequestException } from "@nestjs/common";
-import { type Issue, digits, normalize, problem } from "../shared";
+import {
+  type Issue,
+  digits,
+  looksLikeMobile,
+  normalize,
+  problem,
+} from "../shared";
 
 export const unrelated =
   "How does this document relate to Etihad Town? Please send a property payment receipt, deposit slip or a message explaining the request. No record was created.";
@@ -37,9 +43,9 @@ export function intakeText(source: string) {
 }
 
 const receiptHeading =
-  /\b(?:(?:deposit|payment|bank)\s+slip|(?:instal+ment|payment|bank|cash)\s+receipt|receipt\s+(?:no|number|#))\b|رسید/i;
+  /\b(?:(?:deposit|payment|bank|bank[ -]+transfer)\s+slip|(?:instal+ment|payment|bank|bank[ -]+transfer|cash)\s+receipt|receipt\s+(?:no|number|#))\b|رسید/i;
 const reported =
-  /\b(?:paid|deposited|transferred(?=\s+(?:funds|money|pkr|rs|\d))|credited|remitted|payment\s+(?:received|made|sent|successful)|(?:received|rec[’']?d)\s+payment|cash deposit|(?:payment|deposit)\s*(?:of\s+)?(?:pkr|rs\.?|(?=\d)\d+|ref\b)|(?:jama|jamaa|ada)\s+(?:kar|kr|ki|k[ai]rwa|k[ai]rva|hu[ai])\w*)\b|(?:جمع|ادا)\s*(?:کر|کی|ہو)/i;
+  /\b(?:paid|deposited|transferred(?=\s+(?:funds|money|pkr|rs|\d))|credited|remitted|payment\s+(?:received|made|sent|successful|completed)|(?:received|rec[’']?d)\s+payment|cash deposit|(?:payment|deposit)\s*(?:of\s+)?(?:pkr|rs\.?|(?=\d)\d+|ref\b)|(?:jama|jamaa|ada)\s+(?:kar|kr|ki|k[ai]rwa|k[ai]rva|hu[ai])\w*)\b|(?:جمع|ادا)\s*(?:کر|کی|ہو)/i;
 const unconfirmed =
   /\b(?:not|never|unpaid|failed|cancelled|reversed|fake|false|hypothetical|example|pretend|nahi[n]?|nhi|will be paid|to be paid|should be paid|must be paid|will pay|will deposit|will transfer|going to pay|plan to pay|how (?:do|can|to) I? ?(?:pay|deposit)|please (?:pay|deposit)|want to deposit)\b|نہیں|جعلی|کر(?:وں|ے) گا/i;
 const labeledAmount =
@@ -61,6 +67,15 @@ export function paymentContext(
   const document = lines.some(
     (line) => receiptHeading.test(line) && !unconfirmed.test(line),
   );
+  // A transfer receipt may also be a notice of a failed or pending transfer.
+  // Never rely on the amount line alone when the document contradicts it.
+  if (
+    document &&
+    /\b(?:failed|pending|reversed|declined|cancelled|canceled|unsuccessful|not\s+(?:paid|completed|successful|processed))\b/i.test(
+      source,
+    )
+  )
+    return;
   const matched: string[] = [];
   let cursor = 0;
   for (const [index, line] of lines.entries()) {
@@ -109,12 +124,48 @@ export function isPaymentCommitment(evidence: string) {
   return future.test(s) && payment.test(s);
 }
 
-// Only accept a complete, recognizable money token, never a fragment of a larger number.
-export function looksLikeMobile(value: string) {
-  return /^(?:0|(?:00|\+)?92)3\d{9}$/.test(
-    digits(value).replace(/[\s()-]/g, ""),
-  );
+// Check the sender's excerpt, never a generated summary.
+export function supportsIntent(
+  kind: Issue["kind"],
+  evidence: string,
+  hasPlot = false,
+) {
+  if (kind === "lead") {
+    const property =
+      /\b(?:plots?|property|house|land|flat|apartments?|marla[sye]*|kanal|block|zameen|ghar)\b|پلاٹ|مرل|کنال|بلاک|مکان|زمین/i;
+    const enquiry =
+      /\b(?:need|want|interested|looking|buy|show|enquir\w*|inquir\w*|available|availability|price|rates?|call|contact|details|chahi\w*|chaiye|dikha\w*|bata\w*|khareed\w*|milay|milegi)\b|چاہ|دکھا|خرید|قیمت|تفصیل|رابطہ|[?؟]/i;
+    const budget = /\bbudget\b|بجٹ/i;
+    const correction =
+      /\b(?:marla|kanal)\b.*\b(?:sorry|instead|nahi|actually)\b.*\b(?:marla|kanal)\b/i;
+    return (
+      (property.test(evidence) &&
+        (enquiry.test(evidence) || budget.test(evidence))) ||
+      correction.test(evidence) ||
+      (/^(?:(?:my|mera)\s+)?(?:budget\b|بجٹ)/i.test(evidence) &&
+        /\d/.test(digits(evidence)))
+    );
+  }
+  if (kind === "light") {
+    const fault =
+      /\b(?:repair|fix|flicker\w*|blink\w*|intermittent|broken|damage\w*|leak\w*|potholes?|flood\w*|overflow\w*|blocked|clogged|missing|outage|not working|no water|no power|no electricity|garbage|rubbish|complain\w*|kharab|band|toot\w*|gira|masla|kachra|jama|saaf|theek)\b|خراب|بند|ٹوٹ|جمع|مرمت|شکایت|کچرا|لیک/i;
+    const municipal =
+      /\b(?:streetlights?|lights?|lamps?|water|pipes?|drains?|sewer\w*|electricity|power|paani|pani|bijli|nali|gali|road|gate|park|sanitation|hydrant|khamba|manhole|dhakkan|street|security|footpath|plot|[a-z]-\d+)\b|لائٹ|پانی|گلی|بجلی|نالی|پلاٹ/i;
+    const condition =
+      /\b(?:out|off|down|dark|dirty|issue|problem|failed|stopped|standing|nahi\w*|ganda|kha[rd]a|gayab)\b|نہیں/i;
+    return (
+      /\b(?:potholes?|garbage|kachra|flooding)\b|کچرا/i.test(evidence) ||
+      ((hasPlot || municipal.test(evidence)) &&
+        (fault.test(evidence) || condition.test(evidence)))
+    );
+  }
+  return true;
 }
+
+// A day followed by its month is a distinct date, not another money column.
+const followingDate =
+  /^[ \t]+(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?[ \t]+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?!\p{L})/iu;
+// Only accept a complete, recognizable money token, never a fragment of a larger number.
 export function supportedMoney(source: string, value: string) {
   const normalized = normalize("amount", value);
   if (normalized !== "0" && problem("amount", normalized)) return false;
@@ -147,7 +198,7 @@ export function supportedMoney(source: string, value: string) {
       continue;
     if (
       (/(?:^|\s)\d+[ \t]+$/.test(before) && /^\d/.test(literal)) ||
-      /^[ \t]+\d{1,3}\b/.test(after)
+      (/^[ \t]+\d{1,3}\b/.test(after) && !followingDate.test(after))
     )
       continue;
     if (

@@ -39,6 +39,7 @@ async function proxy(
       "revise",
       "attachment",
       "approve",
+      "dismiss",
     ].includes(action)
   )
     return new Response(null, { status: 404 });

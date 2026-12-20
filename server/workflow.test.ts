@@ -46,7 +46,11 @@ test("Gemini adapter validates response and strips unexpected instructions", asy
   };
   t.mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
-    assert.equal(body.contents[0].parts[0].text, "D-42 streetlight broken.");
+    assert.equal(body.contents[0].role, "user");
+    assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), {
+      msg: "D-42 streetlight broken.",
+    });
+    assert.ok(!body.systemInstruction.parts[0].text.includes("D-42"));
     assert.equal(body.generationConfig.responseMimeType, "application/json");
     return Response.json({
       candidates: [

@@ -56,6 +56,14 @@ async function api(path: string, body?: unknown) {
   return json;
 }
 const ready = (i: Issue) => !i.blocked && !i.question;
+function displaySummary(summary: string) {
+  return summary.replace(
+    /\bPKR (\d{4,})(?![\d,])/g,
+    (_, digits: string) =>
+      "PKR " + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ","),
+  );
+}
+
 export default function Page() {
   const [raw, set] = useState<Sheet[]>([]),
     [records, save] = useState<RecordRow[]>([]);
@@ -153,7 +161,7 @@ export default function Page() {
     }
   }
   useEffect(() => {
-    if (auth === false) return;
+    if (auth === false || busy) return;
     stamp(
       new Date().toLocaleDateString("en-GB", {
         weekday: "long",
@@ -189,7 +197,7 @@ export default function Page() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [auth]);
+  }, [auth, busy]);
   function change(fields: Partial<Issue>) {
     if (active)
       remember((prev) =>
@@ -215,6 +223,20 @@ export default function Page() {
   }
   function field(key: Field, value: string) {
     change({ details: { ...edits[focus]?.details, [key]: value } });
+  }
+  function dismiss(i: Issue) {
+    if (
+      !window.confirm(
+        "Dismiss this draft without filing it? Other issues stay open. This cannot be undone.",
+      )
+    )
+      return;
+    void run(async () => {
+      await api("dismiss", { id: i.id, version: i.version });
+      discard(i.id);
+      set(await api("inbox"));
+      go(sheet?.issues.find((x) => x.id !== i.id && !x.filed)?.id);
+    });
   }
   function file(i: Issue) {
     void run(async () => {
@@ -251,7 +273,6 @@ export default function Page() {
             e.preventDefault();
             void run(async () => {
               await api("login", { password });
-              enter("");
               enter("");
               login(true);
             });
@@ -535,6 +556,15 @@ export default function Page() {
                             Discard edits
                           </button>
                         )}
+                        {!edited && (
+                          <button
+                            className="discard"
+                            disabled={busy || !live}
+                            onClick={() => dismiss(i)}
+                          >
+                            Dismiss without filing
+                          </button>
+                        )}
                         <div className="reviewActions">
                           <button
                             disabled={busy || !live || !i.summary.trim()}
@@ -600,7 +630,7 @@ export default function Page() {
                       {r.reviewer || "Legacy filing"}
                     </small>
                     <h2>
-                      {r.plot || "Enquiry"} · {r.summary}
+                      {r.plot || "Enquiry"} · {displaySummary(r.summary)}
                     </h2>
                     {r.reference}
                     {!!r.audit?.length && (
@@ -696,7 +726,7 @@ export default function Page() {
                           </span>
                           <strong>{s.plot || "Enquiry"}</strong>
                           <span className="what">
-                            {i.summary}
+                            {displaySummary(i.summary)}
                             <small>
                               {departments[i.kind]} · {s.mode}
                               {s.media === "audio"

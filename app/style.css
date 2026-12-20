@@ -73,6 +73,9 @@ blockquote,
   font-weight: 500;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 22px;
   color: #183e32;
   letter-spacing: -0.6px;

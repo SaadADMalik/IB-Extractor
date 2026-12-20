@@ -49,6 +49,7 @@ function eventLine(e: Activity) {
       reply: "Reply processed",
       revision: "Staff changes checked",
       filed: "Record filed",
+        dismissed: "Draft dismissed without filing",
     }[e.action],
     info: [
       e.count + " open",

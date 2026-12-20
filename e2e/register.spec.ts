@@ -323,7 +323,81 @@ test("receipt preview, duplicate reference and cleanup after staff filing", asyn
   expect(
     (await inbox()).find((s: any) => s.media === "image").issues[0].blocked,
   ).toContain("already filed");
+  const duplicate = (await inbox()).find((s: any) => s.media === "image");
+  const before = (await (await request.get("/api/records")).json()).length;
+  await page.reload();
+  await page.getByText("Reported deposit", { exact: false }).first().click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Dismiss without filing" }).click();
+  await expect
+    .poll(async () => (await inbox()).some((s: any) => s.id === duplicate.id))
+    .toBe(false);
+  expect(
+    (
+      await request.post("/api/attachment", { data: { id: duplicate.id } })
+    ).status(),
+  ).toBe(400);
+  expect((await (await request.get("/api/records")).json()).length).toBe(
+    before,
+  );
   await sender.close();
+});
+test("dismissal checks session and version and preserves independent issues", async ({
+  request,
+  browser,
+}) => {
+  const { token } = await (
+    await request.post("/api/send", { data: { source: sample } })
+  ).json();
+  const list = async () => (await request.get("/api/inbox")).json();
+  const sheet = (await list()).at(-1);
+  const fee = sheet.issues.find((i: any) => i.kind === "fee");
+  const data = { id: fee.id, version: fee.version };
+  const headers = { "x-review": "confirm" };
+  const sender = await browser.newContext();
+  expect(
+    (
+      await sender.request.post("http://127.0.0.1:3100/api/dismiss", {
+        headers,
+        data,
+      })
+    ).status(),
+  ).toBe(403);
+  await sender.close();
+  expect((await request.post("/api/dismiss", { data })).status()).toBe(400);
+  expect(
+    (
+      await request.post("/api/dismiss", {
+        headers,
+        data: { ...data, version: data.version - 1 },
+      })
+    ).status(),
+  ).toBe(400);
+  expect(
+    (await request.post("/api/dismiss", { headers, data })).ok(),
+  ).toBeTruthy();
+  expect(
+    (
+      await request.post("/api/approve", {
+        headers,
+        data: { ...fee, plot: sheet.plot },
+      })
+    ).status(),
+  ).toBe(400);
+  const remaining = (await list()).find((s: any) => s.id === sheet.id).issues;
+  expect(remaining.map((i: any) => i.kind)).toEqual(["light"]);
+  const sibling = remaining[0];
+  expect(
+    (
+      await request.post("/api/dismiss", {
+        headers,
+        data: { id: sibling.id, version: sibling.version },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  expect(
+    await (await request.post("/api/thread", { data: { token } })).json(),
+  ).toEqual({ closed: true });
 });
 test("record a voice note, preview an upload and review the correction", async ({
   page,
@@ -402,10 +476,15 @@ test("same request is delivered once and stale replies cannot overwrite evidence
   ).json();
   const reply = (reference: string) =>
     request.post("/api/reply", { data: { token, ...q, reference } });
+  expect((await reply("923214455667")).status()).toBe(400);
   expect((await reply("REF-456")).ok()).toBeTruthy();
   expect((await reply("REF-457")).status()).toBe(400);
   const fee = (await list()).at(-1).issues.find((i: any) => i.kind === "fee");
   expect(fee.sources.reference).toEqual({ origin: "Reply", quote: "REF-456" });
+  const badEdit = await request.post("/api/revise", {
+    data: { ...fee, reference: "03214455667" },
+  });
+  expect(badEdit.status()).toBe(400);
   const approve = (data: object) =>
     request.post("/api/approve", {
       headers: { "x-review": "confirm" },

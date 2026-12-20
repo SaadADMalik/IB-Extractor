@@ -30,7 +30,7 @@ export default function Sender() {
     [error, warn] = useState(""),
     [busy, lock] = useState(false);
   useEffect(() => {
-    if (!token || state.closed) return;
+    if (!token || busy || state.closed) return;
     let stopped = false,
       timer: ReturnType<typeof setTimeout>;
     async function check() {
@@ -47,7 +47,7 @@ export default function Sender() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [token, state.closed]);
+  }, [token, busy, state.closed]);
   const attempt = useRef<{
     text: string;
     attachment?: Selected;
@@ -154,9 +154,11 @@ export default function Sender() {
               placeholder={
                 attachment?.demo
                   ? "Sample ready to send"
-                  : attachment
-                    ? "Optional note or plot number"
-                    : "Salam, plot A-133…"
+                  : attachment?.media?.mime.startsWith("audio/")
+                    ? "Optional note. For exact spelling, type Owner: followed by the full name on its own line."
+                    : attachment
+                      ? "Optional note or plot number"
+                      : "Salam, plot A-133…"
               }
               maxLength={3000}
               value={text}

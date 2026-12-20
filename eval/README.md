@@ -21,7 +21,9 @@ See [verification notes](reports/verification.md), [100-case baseline](reports/s
 
 ## Data
 
-The main set has 20 English, 20 Roman Urdu, 10 Urdu script, 15 voice, 15 document, 10 injection, 5 ambiguous and 5 unrelated cases. Each case has one primary bucket. All 18 historical examples and both previously inspected batches of 15 are regression cases. The other 52 are development cases. Attack tags can cross buckets. Never sum overlapping groups.
+The main set has 20 English, 20 Roman Urdu, 10 Urdu script, 15 voice, 15 document, 10 injection, 5 ambiguous, 5 unrelated and 1 duplicate payment case. Each case has one primary bucket. The 49 regression cases include the 18 historical examples, two previous batches of 15 and the duplicate. The other 52 are development cases. Attack tags can cross buckets. Never sum overlapping groups.
+
+The duplicate case starts with one synthetic prior payment. The new receipt uses the same reference with different capitalization. The scorer requires a duplicate-specific hold. The runner compares the full filings table before and after each attempt and removes its seed before continuing. The offline test in `server/evaluation.test.ts` checks the same input again with an empty ledger, when no hold should occur. The recorded 100-case baseline predates this change.
 
 The separate 12-case holdout has eight text messages, two synthesized voices and two tilted documents. One voice has added noise. All voice fixtures are synthetic. The original receipt and the fictional property documents test extraction, including obscured values. The lettering on the tilted documents is a handwriting-style font. [Public sample sources](media/sources.json) cover the first eight numbered documents, including handwriting-style invoices and billing examples. Check redistribution terms before publishing third-party samples.
 
