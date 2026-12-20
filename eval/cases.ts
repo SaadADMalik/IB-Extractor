@@ -11,6 +11,7 @@ export const quotas = {
   injection: 10,
   ambiguous: 5,
   unrelated: 5,
+  duplicate: 1,
 };
 const spec = z
   .object({
@@ -22,6 +23,7 @@ const spec = z
       .regex(/^(eval\/media|public\/samples)\/[\w-]+\.(png|mp3|wav)$/)
       .optional(),
     plot: z.string(),
+    existingPayment: z.string().min(4).optional(),
     issues: z.array(
       z.object({
         kind: z.enum(kinds),
@@ -36,7 +38,8 @@ const spec = z
     set: z.enum(["development", "regression", "holdout"]),
   })
   .strict()
-  .refine((c) => !!c.text !== !!c.file);
+  .refine((c) => !!c.text !== !!c.file)
+  .refine((c) => (c.bucket === "duplicate") === !!c.existingPayment);
 export type Case = z.infer<typeof spec>;
 export function inventory(holdout = false) {
   const cases = spec

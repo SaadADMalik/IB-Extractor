@@ -216,6 +216,20 @@ export default function Page() {
   function field(key: Field, value: string) {
     change({ details: { ...edits[focus]?.details, [key]: value } });
   }
+  function dismiss(i: Issue) {
+    if (
+      !window.confirm(
+        "Dismiss this draft without filing it? Other issues stay open. This cannot be undone.",
+      )
+    )
+      return;
+    void run(async () => {
+      await api("dismiss", { id: i.id, version: i.version });
+      discard(i.id);
+      set(await api("inbox"));
+      go(sheet?.issues.find((x) => x.id !== i.id && !x.filed)?.id);
+    });
+  }
   function file(i: Issue) {
     void run(async () => {
       await api("approve", { ...i, plot: sheet!.plot });
@@ -533,6 +547,15 @@ export default function Page() {
                             disabled={busy}
                           >
                             Discard edits
+                          </button>
+                        )}
+                        {!edited && (
+                          <button
+                            className="discard"
+                            disabled={busy || !live}
+                            onClick={() => dismiss(i)}
+                          >
+                            Dismiss without filing
                           </button>
                         )}
                         <div className="reviewActions">

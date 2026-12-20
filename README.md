@@ -73,7 +73,9 @@ Unapproved attachments are kept in the API process. The register polls for metad
 
 ## Live evaluation
 
-[Recorded results](eval/reports/verification.md) separate first attempts, retries and post-fix checks. The [evaluation guide](eval/README.md) describes 100 labeled cases and 12 separate holdout cases. Run `npm run evaluate:check` offline. With a Gemini key, `npm run evaluate` sends the main fixtures to Gemini using an isolated in-memory database. The runner keeps the original attempts, including unsuccessful requests. Use `npm run evaluate -- --resume` to continue the latest compatible run. The earlier 18-case development result in `eval/results.json` is historical.
+[Recorded results](eval/reports/verification.md) separate first attempts, retries and post-fix checks. The [evaluation guide](eval/README.md) describes 101 labeled cases and 12 separate holdout cases. Run `npm run evaluate:check` offline. With a Gemini key, `npm run evaluate` sends the main fixtures to Gemini using an isolated in-memory database. The runner keeps the original attempts, including unsuccessful requests. Use `npm run evaluate -- --resume` to continue the latest compatible run. The earlier 18-case development result in `eval/results.json` is historical.
+
+For a duplicate or abandoned draft, choose **Dismiss without filing** and confirm. Discard or recheck unsaved edits first. Only authorized staff can dismiss the current version. Dismissal is irreversible and creates no filing. Other issues remain open, and the last resolution releases the message and attachment from memory.
 
 In the staff register, search and filter the queue, then focus a field to see its source where available. Expand **Agent activity** for model requests, optional lookups and mandatory register checks. For deposits, payment promises, bookings and lead budgets, edit the structured fields to update the summary automatically. Approval checks the summary against those fields. Recheck changed values or discard edits. A sender reply that arrives during editing requires another check. A reported deposit still needs independent verification. Filing it leaves the ledger unchanged.
 

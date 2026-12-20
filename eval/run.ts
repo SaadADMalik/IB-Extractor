@@ -4,7 +4,8 @@ import { transcribe } from "../server/media";
 import { extract } from "../server/extract";
 import { review } from "../server/review";
 import { withActivity } from "../server/activity";
-import { unrelated } from "../server/intake";
+import { unrelated, intakeText } from "../server/intake";
+import { prepareFilings } from "./filings";
 import type { Activity, Issue } from "../shared";
 import { evaluationSet, type Case } from "./cases";
 import { createHash } from "node:crypto";
@@ -83,6 +84,7 @@ async function run() {
       `INSERT INTO plots(code,status,owner,dues_pkr,ledger,marla,overdue_count) VALUES ('Z-900','occupied','Test Owner',125000,'Test balance',7,2),('Z-901','available',null,0,'Clear',7,0),('Z-902','reserved',null,0,'Clear',7,0),('Z-903','occupied','Test Owner',0,'Clear',7,0)`,
     );
     async function attempt(c: Case) {
+      const verifyFilings = await prepareFilings(db, c);
       const events: Activity[] = [],
         start = performance.now();
       let plot = "",
@@ -106,12 +108,17 @@ async function run() {
           plot = result.plot;
           issues = await Promise.all(
             result.issues.map((i, n) =>
-              review(db, plot, {
-                ...i,
-                id: c.id + "-" + n,
-                version: 1,
-                checks: [],
-              }),
+              review(
+                db,
+                plot,
+                {
+                  ...i,
+                  id: c.id + "-" + n,
+                  version: 1,
+                  checks: [],
+                },
+                intakeText(source),
+              ),
             ),
           );
         });
@@ -122,8 +129,7 @@ async function run() {
         else error = e.message;
       }
       const ms = Math.round(performance.now() - start);
-      if ((await db.query("SELECT id FROM filings")).length)
-        throw Error("Unexpected filing");
+      await verifyFilings();
       appendFileSync(
         file,
         JSON.stringify({

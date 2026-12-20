@@ -80,7 +80,7 @@ class Api {
   }
   private note(
     sheet: Sheet,
-    action: "intake" | "reply" | "revision" | "filed",
+    action: "intake" | "reply" | "revision" | "filed" | "dismissed",
     events: Activity[] = [],
   ) {
     const open = sheet.issues.filter((i) => !i.filed);
@@ -127,7 +127,14 @@ class Api {
   private async refresh(sheet: Sheet, plot: string) {
     const updated = await Promise.all(
       sheet.issues.map((i) =>
-        i.filed ? i : review(db, plot, { ...i, version: i.version + 1 }),
+        i.filed
+          ? i
+          : review(
+              db,
+              plot,
+              { ...i, version: i.version + 1 },
+              intakeText(sheet.source),
+            ),
       ),
     );
     sheet.plot = plot;
@@ -325,6 +332,44 @@ class Api {
       if (issue) return { sheet, issue, token };
     }
   }
+  private releaseClosed(token: string, sheet: Sheet) {
+    if (sheet.issues.every((i) => i.filed)) {
+      this.pending.delete(token);
+      this.attachments.delete(sheet.id);
+    }
+  }
+  @UseGuards(StaffOnly)
+  @Post("dismiss")
+  async dismiss(
+    @Body() body: unknown,
+    @Headers("x-session") session: string,
+    @Headers("x-review") confirm: string,
+  ) {
+    const parsed = z
+      .object({ id: z.string().uuid(), version: z.number().int() })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success || confirm !== "confirm")
+      throw new BadRequestException(
+        "Confirm the current draft before dismissing.",
+      );
+    const { id, version } = parsed.data;
+    const token = this.find(id)?.token;
+    if (!token) throw new BadRequestException("Draft already closed.");
+    return this.mutate(token, async () => {
+      const entry = this.find(id);
+      if (!entry || entry.issue.filed || entry.issue.version !== version)
+        throw new BadRequestException("Draft changed. Review again.");
+      const { sheet, issue } = entry;
+      access.require(session, issue.kind);
+      sheet.issues = sheet.issues.filter((item) => item !== issue);
+      // Old activity may describe the dismissed department's private checks.
+      sheet.activity = [];
+      this.note(sheet, "dismissed");
+      this.releaseClosed(token, sheet);
+      return { dismissed: true };
+    });
+  }
   @UseGuards(StaffOnly)
   @Post("revise")
   async revise(@Body() body: unknown, @Headers("x-session") session: string) {
@@ -355,6 +400,10 @@ class Api {
         version: issue.version + 1,
       };
       this.requirePaymentEvidence(sheet, candidate);
+      if (usesReference(candidate.kind) && candidate.reference) {
+        const error = problem("reference", candidate.reference);
+        if (error) throw new BadRequestException(error);
+      }
       // An unchanged draft summary may still describe the previous values.
       const generated = financialSummary(candidate.kind, candidate.details);
       if (
@@ -505,10 +554,7 @@ class Api {
         throw new BadRequestException("Already filed. Check the register.");
       Object.assign(issue, current, { filed: true });
       this.note(sheet, "filed", events);
-      if (sheet.issues.every((i) => i.filed)) {
-        this.pending.delete(token);
-        this.attachments.delete(sheet.id);
-      }
+      this.releaseClosed(token, sheet);
       return { id, inserted: true };
     });
   }

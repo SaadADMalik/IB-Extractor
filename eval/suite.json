@@ -1972,5 +1972,20 @@
     "issues": [],
     "tools": [],
     "set": "development"
+  },
+  {
+    "id": "duplicate-receipt",
+    "bucket": "duplicate",
+    "set": "regression",
+    "text": "Deposit slip for plot A-133. Paid PKR 5000. Transaction reference TX-80917.",
+    "plot": "A-133",
+    "existingPayment": "tx-80917",
+    "tools": ["lookupPlot", "lookupDues"],
+    "issues": [{
+      "kind": "payment",
+      "missing": "",
+      "blocked": true,
+      "fields": {"amount": "5000", "reference": "TX-80917"}
+    }]
   }
 ]

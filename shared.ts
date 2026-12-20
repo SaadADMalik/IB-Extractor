@@ -135,7 +135,7 @@ export type Activity =
   | { type: "tool"; actor: "agent" | "register"; name: string; found: boolean }
   | {
       type: "review";
-      action: "intake" | "reply" | "revision" | "filed";
+      action: "intake" | "reply" | "revision" | "filed" | "dismissed";
       count: number;
       waiting: number;
       held: number;
@@ -164,8 +164,13 @@ export type RecordRow = {
 };
 export const usesReference = (kind: Kind) =>
   kind === "fee" || kind === "payment";
+export function looksLikeMobile(value: string) {
+  return /^(?:0|(?:00|\+)?92)3\d{9}$/.test(
+    digits(value).replace(/[\s()-]/g, ""),
+  );
+}
 export const validRef = (s: string) =>
-  /^(?=.*\d)[a-z0-9-]{4,64}$/i.test(s.trim());
+  /^(?=.*\d)[a-z0-9-]{4,64}$/i.test(s.trim()) && !looksLikeMobile(s);
 export const money = (v: string) => Number(v).toLocaleString("en-PK");
 const counts = new Map<string, number>([
   ["one", 1],
