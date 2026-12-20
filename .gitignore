@@ -7,3 +7,4 @@ node_modules/
 test-results/
 *.tsbuildinfo
 playwright-report/
+eval/runs/

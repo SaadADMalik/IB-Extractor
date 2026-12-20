@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Capture, Preview, demoSelection, Selected } from "../media";
 import { Send } from "lucide-react";
 import { sample, examples, labels, Field } from "../../shared";
@@ -48,6 +48,11 @@ export default function Sender() {
       clearTimeout(timer);
     };
   }, [token, state.closed]);
+  const attempt = useRef<{
+    text: string;
+    attachment?: Selected;
+    id: string;
+  } | null>(null);
   async function send() {
     lock(true);
     warn("");
@@ -63,16 +68,21 @@ export default function Sender() {
         );
         answer("");
       } else {
+        if (
+          !attempt.current ||
+          attempt.current.text !== text ||
+          attempt.current.attachment !== attachment
+        )
+          attempt.current = { text, attachment, id: crypto.randomUUID() };
         const sent = await post("send", {
+          requestId: attempt.current.id,
           source: text.trim(),
-          offline: attachment
-            ? !!attachment.demo
-            : Object.values(examples).includes(text.trim()),
           media: attachment?.media,
           demo: attachment?.demo,
         });
-        update(await post("thread", sent));
+        attempt.current = null;
         track(sent.token);
+        update(await post("thread", sent));
       }
     } catch (e) {
       warn((e as Error).message);
@@ -153,13 +163,7 @@ export default function Sender() {
               onChange={(e) => type(e.target.value)}
             />
             <p>
-              {(
-                attachment
-                  ? !!attachment.demo
-                  : Object.values(examples).includes(text.trim())
-              )
-                ? "Sample mode · Processed locally."
-                : "Live mode · Your message and attachment go to Gemini. Use fictional details only."}
+              All messages and samples go to Gemini. Use fictional data only.
             </p>
             <button
               className="primary"

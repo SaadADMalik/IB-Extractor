@@ -44,6 +44,12 @@ test("two independent sessions exchange a question and file only on review", asy
     "Late charge under review",
   );
   expect(await records()).toHaveLength(n + 1);
+  await expect(page.getByText(/changed while you were editing/)).toBeVisible();
+  await expect(page.getByText("File dispute", { exact: true })).toBeDisabled();
+  await page.getByText("Recheck draft").click();
+  await expect(page.getByLabel("Summary")).toHaveValue(
+    "Late charge under review",
+  );
   await page.getByText("File dispute", { exact: true }).click();
   await expect(sender.getByText("Conversation closed")).toBeVisible();
   await page.reload();
@@ -59,9 +65,11 @@ test("sender cannot change a different thread, forge approval or duplicate filin
   request,
 }) => {
   const { token } = await (
-    await request.post("/api/send", { data: { source: sample, offline: true } })
+    await request.post("/api/send", { data: { source: sample } })
   ).json();
-  const [{ plot, issues }] = await (await request.get("/api/inbox")).json();
+  const { plot, issues } = (await (await request.get("/api/inbox")).json()).at(
+    -1,
+  );
   expect(
     (
       await request.post("/api/reply", {
@@ -75,14 +83,21 @@ test("sender cannot change a different thread, forge approval or duplicate filin
   expect((await send({ ...issues[1], plot: "D-42" })).status()).toBe(403);
   const data = { ...issues[0], plot, reference: "REF-124" };
   expect((await send(data)).status()).toBe(400);
-  await request.post("/api/reply", { data: { token, reference: "REF-124" } });
+  const question = await (
+    await request.post("/api/thread", { data: { token } })
+  ).json();
+  await request.post("/api/reply", {
+    data: { token, ...question, reference: "REF-124" },
+  });
   data.version++;
-  expect((await (await send(data)).json()).inserted).toBe(true);
+  const simultaneous = await Promise.all([send(data), send(data)]);
+  const outcomes = await Promise.all(simultaneous.map((r) => r.json()));
+  expect(outcomes.map((x) => x.inserted).sort()).toEqual([false, true]);
   expect((await (await send(data)).json()).inserted).toBe(false);
   await send({ ...issues[1], plot });
 });
 test("mobile register fits and filters", async ({ page, request }) => {
-  await request.post("/api/send", { data: { source: sample, offline: true } });
+  await request.post("/api/send", { data: { source: sample } });
   await page.setViewportSize({ width: 375, height: 760 });
   await page.goto("/");
   await expect(page.locator(".row")).toHaveCount(2);
@@ -99,14 +114,21 @@ test("Sales verifies the dealer, blocks the unavailable plot and persists correc
 }) => {
   for (const source of [examples.Booking, examples["Unavailable plot"]])
     expect(
-      (
-        await request.post("/api/send", { data: { source, offline: true } })
-      ).ok(),
+      (await request.post("/api/send", { data: { source } })).ok(),
     ).toBeTruthy();
   await page.goto("/");
   await page.getByLabel("Department", { exact: true }).selectOption("Sales");
   await page.locator(".row").filter({ hasText: "A-119" }).click();
   await expect(page.getByText(/Plot is unavailable/)).toBeVisible();
+  const held = (await (await request.get("/api/inbox")).json()).find(
+    (s: { plot: string }) => s.plot === "A-119",
+  );
+  const denied = await request.post("/api/approve", {
+    headers: { "x-review": "confirm" },
+    data: { ...held.issues[0], plot: held.plot, blocked: "" },
+  });
+  expect(denied.status()).toBe(400);
+  expect((await denied.json()).message).toMatch(/Plot is unavailable/);
   await expect(page.getByText("File record")).toBeDisabled();
   await page.getByText("Daily register").click();
   await page.locator(".row").filter({ hasText: "A-118" }).click();
@@ -114,9 +136,19 @@ test("Sales verifies the dealer, blocks the unavailable plot and persists correc
   await page.getByLabel("Price (PKR)").fill("45 lac");
   await page.getByText("Recheck draft").click();
   await expect(page.getByLabel("Price (PKR)")).toHaveValue("4500000");
+  await page.getByText("Agent activity").click();
+  await expect(page.getByText("Staff changes checked")).toBeVisible();
+  await expect(page.getByText("Dealer found").first()).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("desktop.png"),
+    fullPage: true,
+  });
   await page.getByText("File record").click();
   await expect(page.getByText("Daily register")).toBeVisible();
   const rows = await (await request.get("/api/records")).json();
+  expect(rows.find((r: any) => r.kind === "booking").summary).toContain(
+    "price PKR 4500000",
+  );
   expect(rows.find((r: any) => r.kind === "booking").details.price).toBe(
     "4500000",
   );
@@ -128,11 +160,8 @@ test("lead reply, rerouting and injection text cannot write without staff approv
     (await (await request.get("/api/records")).json()).length;
   const before = await count();
   const send = async (source: string) =>
-    (
-      await (
-        await request.post("/api/send", { data: { source, offline: true } })
-      ).json()
-    ).token;
+    (await (await request.post("/api/send", { data: { source } })).json())
+      .token;
   const inbox = async () => await (await request.get("/api/inbox")).json();
   const token = await send(examples["New lead"]);
   expect(
@@ -143,7 +172,13 @@ test("lead reply, rerouting and injection text cannot write without staff approv
   expect(
     (
       await request.post("/api/reply", {
-        data: { token, reference: "0300-0000000" },
+        data: {
+          token,
+          ...(await (
+            await request.post("/api/thread", { data: { token } })
+          ).json()),
+          reference: "0300-0000000",
+        },
       })
     ).ok(),
   ).toBeTruthy();
@@ -151,7 +186,34 @@ test("lead reply, rerouting and injection text cannot write without staff approv
     (s: any) => s.source === examples["New lead"],
   ).issues[0];
   expect(lead.details.phone).toBe("03000000000");
+  const unsupported = await request.post("/api/revise", {
+    data: {
+      ...lead,
+      kind: "payment",
+      details: { amount: "5000" },
+      reference: "RC-24500",
+    },
+  });
+  expect(unsupported.status()).toBe(400);
+  expect((await unsupported.json()).message).toMatch(/deposit claim/);
   expect(lead.question).toBe("");
+  expect(lead.sources.phone.origin).toBe("Reply");
+  const budget = await request.post("/api/revise", {
+    data: {
+      ...lead,
+      details: { ...lead.details, min: "60 lakh", max: "65 lakh" },
+    },
+  });
+  expect(budget.ok()).toBeTruthy();
+  const updated = await budget.json();
+  expect(updated.summary).toContain(
+    "budget from PKR 6000000 · up to PKR 6500000",
+  );
+  const filed = await request.post("/api/approve", {
+    headers: { "x-review": "confirm" },
+    data: { ...updated, plot: "" },
+  });
+  expect((await filed.json()).inserted).toBe(true);
   await send(examples.Payment);
   const payment = (await inbox()).find(
     (s: any) => s.source === examples.Payment,
@@ -160,7 +222,7 @@ test("lead reply, rerouting and injection text cannot write without staff approv
     data: { ...payment, kind: "promise" },
   });
   expect((await revised.json()).missing).toBe("owner");
-  expect(await count()).toBe(before);
+  expect(await count()).toBe(before + 1);
 });
 
 test("receipt preview, duplicate reference and cleanup after staff filing", async ({
@@ -182,23 +244,37 @@ test("receipt preview, duplicate reference and cleanup after staff filing", asyn
     ).status(),
   ).toBe(403);
   await page.goto("/");
-  await page
-    .getByText("Verify reported cash deposit", { exact: false })
-    .first()
-    .click();
+  await page.getByText("Reported deposit", { exact: false }).first().click();
   await page.getByLabel("Enlarge receipt").click();
   await expect(page.getByAltText("Original attachment")).toBeVisible();
-  await page.getByText("Close", { exact: true }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(page.getByText("150%")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(page.getByLabel("Amount (PKR)")).toHaveValue("125000");
+  await expect(
+    page.getByRole("textbox", { name: "Summary", exact: true }),
+  ).toHaveJSProperty("readOnly", true);
+  await page.getByLabel("Amount (PKR)").fill("19765");
+  await expect(
+    page.getByRole("textbox", { name: "Summary", exact: true }),
+  ).toHaveValue("Reported deposit · verify PKR 19765");
+  await page.getByText("Recheck draft").click();
+  await expect(page.getByText("File record", { exact: true })).toBeEnabled();
   await page.getByText("File record").click();
   await expect(sender.getByText("Conversation closed")).toBeVisible();
+  const record = (await (await request.get("/api/records")).json()).find(
+    (r: any) => r.reference === "DEMO-7281",
+  );
+  expect(record.details.amount).toBe("19765");
+  expect(record.summary).toBe("Reported deposit · verify PKR 19765");
   expect(
     (
       await request.post("/api/attachment", { data: { id: sheet.id } })
     ).status(),
   ).toBe(400);
   await request.post("/api/send", {
-    data: { source: "", demo: "receipt", offline: true },
+    data: { source: "", demo: "receipt" },
   });
   expect(
     (await inbox()).find((s: any) => s.media === "image").issues[0].blocked,
@@ -231,6 +307,15 @@ test("record a voice note, preview an upload and review the correction", async (
     .filter({ hasText: "Block D plot enquiry" })
     .click();
   await expect(page.locator("audio")).toBeVisible();
+  const audio = page.locator("audio");
+  await audio.evaluate(async (el: HTMLAudioElement) => {
+    el.muted = true;
+    await el.play();
+  });
+  await expect
+    .poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime))
+    .toBeGreaterThan(0);
+  await audio.evaluate((el: HTMLAudioElement) => el.pause());
   await expect(page.locator("mark")).toContainText("block D");
   await expect(page.getByLabel("Block", { exact: true })).toHaveValue(
     "block D",
@@ -244,8 +329,200 @@ test("upload body limit permits a full WAV and rejects forged image bytes", asyn
     .toString("base64");
   const send = (mime: string) =>
     request.post("/api/send", {
-      data: { source: "", offline: false, media: { mime, data } },
+      data: { source: "", media: { mime, data } },
     });
   expect((await send("image/jpeg")).status()).toBe(400);
-  expect((await send("audio/wav")).status()).toBe(503);
+  expect((await send("audio/wav")).ok()).toBeTruthy();
+});
+
+test("same request is delivered once and stale replies cannot overwrite evidence", async ({
+  request,
+}) => {
+  const requestId = crypto.randomUUID();
+  const send = () =>
+    request.post("/api/send", {
+      data: { requestId, source: sample, offline: true },
+    });
+  const list = async () => await (await request.get("/api/inbox")).json();
+  const before = (await list()).length;
+  const [a, b] = await Promise.all([send(), send()]);
+  const { token } = await a.json();
+  expect(token).toBeTruthy();
+  expect((await b.json()).token).toBe(token);
+  const rows = await list();
+  expect(rows.length).toBe(before + 1);
+  const sheet = rows.at(-1);
+  expect(sheet.mode).toBe("Gemini");
+  const q = await (
+    await request.post("/api/thread", { data: { token } })
+  ).json();
+  const reply = (reference: string) =>
+    request.post("/api/reply", { data: { token, ...q, reference } });
+  expect((await reply("REF-456")).ok()).toBeTruthy();
+  expect((await reply("REF-457")).status()).toBe(400);
+  const fee = (await list()).at(-1).issues.find((i: any) => i.kind === "fee");
+  expect(fee.sources.reference).toEqual({ origin: "Reply", quote: "REF-456" });
+  const approve = (data: object) =>
+    request.post("/api/approve", {
+      headers: { "x-review": "confirm" },
+      data: { ...fee, plot: sheet.plot, ...data },
+    });
+  expect((await approve({ version: q.version })).status()).toBe(400);
+  expect((await approve({ reference: "REF-789" })).status()).toBe(400);
+  expect(
+    (
+      await request.post("/api/send", {
+        data: { requestId, source: "Something else" },
+      })
+    ).status(),
+  ).toBe(400);
+});
+
+test("search, status filters, evidence and keyboard review on a phone", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/send", { data: { source: examples.Promise } });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await page.getByLabel("Search register").fill("Zubair");
+  await page.getByRole("button", { name: /^Waiting / }).click();
+  await expect(page.locator(".row")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Ready / }).click();
+  await expect(page.locator(".row")).toHaveCount(1);
+  await page.locator(".row").press("Enter");
+  await page.getByLabel("Amount (PKR)").focus();
+  await expect(page.locator("mark")).toHaveText("1 lakh");
+  await page.getByText("Agent activity").press("Enter");
+  await expect(page.getByText("Owner found")).toBeVisible();
+  await expect(page.getByText("Dues found")).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("mobile.png"),
+    fullPage: true,
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+  await page.getByLabel("Amount (PKR)").fill("99");
+  await page.getByText("Discard edits").click();
+  await expect(page.getByLabel("Amount (PKR)")).toHaveValue("100000");
+  const events = (await (await request.get("/api/inbox")).json()).find(
+    (s: any) => s.source === examples.Promise,
+  ).activity;
+  await expect(page.locator(".eventLog li")).toHaveCount(events.length);
+  await page.getByLabel("Amount (PKR)").fill("95000");
+  await page.route("**/api/revise", (route) => route.abort(), { times: 1 });
+  await page.getByText("Recheck draft").click();
+  await expect(page.getByText(/Connection interrupted/)).toBeVisible();
+  await expect(page.getByLabel("Amount (PKR)")).toHaveValue("95000");
+  await expect(page.getByText("File record", { exact: true })).toBeDisabled();
+  await page.getByText("Recheck draft").click();
+  await expect(page.getByText("File record", { exact: true })).toBeEnabled();
+  await expect(page.getByLabel("Amount (PKR)")).toHaveValue("95000");
+  await expect(
+    page.getByRole("textbox", { name: "Summary", exact: true }),
+  ).toHaveValue("Payment promise · PKR 95000");
+  await page.getByText("File record", { exact: true }).click();
+  await expect(page.getByText("Daily register")).toBeVisible();
+  const promise = (await (await request.get("/api/records")).json()).find(
+    (r: any) => r.kind === "promise",
+  );
+  expect(promise.summary).toBe("Payment promise · PKR 95000");
+});
+test("sender can recover after microphone denial or unsupported file", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: () =>
+        Promise.reject(new DOMException("Denied", "NotAllowedError")),
+    });
+  });
+  await page.goto("/simulate");
+  await page.getByText("Record voice").click();
+  await expect(page.getByText(/Microphone unavailable/)).toBeVisible();
+  await page.getByLabel("Attachment", { exact: true }).setInputFiles({
+    name: "test.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("hello"),
+  });
+  await expect(page.getByText(/Use JPEG/)).toBeVisible();
+  await page.getByText("Use A-133 sample").click();
+  await expect(page.getByText("Send message")).toBeEnabled();
+});
+
+test("sender correction updates the amount and approval refuses an inconsistent summary", async ({
+  request,
+}) => {
+  const send = await request.post("/api/send", {
+    data: { source: examples.Payment },
+  });
+  const { token } = await send.json();
+  const inbox = async () =>
+    (await (await request.get("/api/inbox")).json()).at(-1);
+  const sheet = await inbox(),
+    original = sheet.issues[0];
+  const approve = async (data: object) =>
+    request.post("/api/approve", {
+      headers: { "x-review": "confirm" },
+      data: { ...data, plot: sheet.plot },
+    });
+  const records = async () =>
+    (await (await request.get("/api/records")).json()).length;
+  const before = await records();
+  expect(
+    (
+      await request.post("/api/revise", {
+        data: { ...original, summary: "Paid PKR 123" },
+      })
+    ).status(),
+  ).toBe(400);
+  const cleared = await request.post("/api/revise", {
+    data: { ...original, details: { ...original.details, amount: "" } },
+  });
+  expect((await cleared.json()).missing).toBe("amount");
+  const q = await (
+    await request.post("/api/thread", { data: { token } })
+  ).json();
+  expect(
+    (
+      await request.post("/api/reply", {
+        data: { token, ...q, reference: "87,500.50" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const next = (await inbox()).issues[0];
+  expect(next.summary).toBe("Reported deposit · verify PKR 87500.5");
+  expect(next.sources.amount.origin).toBe("Reply");
+  expect((await approve({ ...next, summary: original.summary })).status()).toBe(
+    400,
+  );
+  expect(await records()).toBe(before);
+  expect((await approve(next)).ok()).toBeTruthy();
+  expect(await records()).toBe(before + 1);
+});
+
+test("staff pages cannot be framed and the API rejects cross-site forms and oversized bodies", async ({
+  request,
+}) => {
+  const response = await request.get("/");
+  expect(response.headers()["content-security-policy"]).toContain(
+    "frame-ancestors 'none'",
+  );
+  expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+  const cross = await request.post("/api/logout", {
+    headers: { "sec-fetch-site": "cross-site" },
+    data: {},
+  });
+  expect(cross.status()).toBe(403);
+  expect((await request.get("/api/inbox")).ok()).toBeTruthy();
+  const type = await request.post("/api/send", {
+    headers: { "content-type": "text/plain" },
+    data: "{}",
+  });
+  expect(type.status()).toBe(415);
+  const big = await request.post("/api/send", {
+    data: { source: "x".repeat(7 * 1024 * 1024) },
+  });
+  expect(big.status()).toBe(413);
 });

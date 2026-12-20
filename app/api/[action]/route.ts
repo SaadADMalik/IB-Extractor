@@ -1,4 +1,26 @@
 import { cookies } from "next/headers";
+const limit = 7 * 1024 * 1024;
+async function boundedBody(req: Request) {
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let bytes = 0,
+    body = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return body + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 async function proxy(
   req: Request,
   { params }: { params: Promise<{ action: string }> },
@@ -6,6 +28,7 @@ async function proxy(
   const { action } = await params;
   if (
     ![
+      "health",
       "login",
       "logout",
       "records",
@@ -21,19 +44,27 @@ async function proxy(
     return new Response(null, { status: 404 });
   if (
     req.method === "POST" &&
-    !req.headers.get("content-type")?.startsWith("application/json")
+    req.headers.get("sec-fetch-site") === "cross-site"
+  )
+    return new Response(null, { status: 403 });
+  if (
+    req.method === "POST" &&
+    req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+      "application/json"
   )
     return new Response(null, { status: 415 });
-  if (Number(req.headers.get("content-length")) > 7 * 1024 * 1024)
+  const body =
+    req.method !== "POST"
+      ? undefined
+      : Number(req.headers.get("content-length")) > limit
+        ? null
+        : await boundedBody(req);
+  if (body === null)
     return Response.json(
       { message: "Choose an attachment under 5 MB." },
       { status: 413 },
     );
   const jar = await cookies();
-  if (action === "logout" && req.method === "POST") {
-    jar.delete("staff");
-    return Response.json({ ok: true });
-  }
   const result = await fetch(
     "http://127.0.0.1:" + (process.env.API_PORT || 4100) + "/" + action,
     {
@@ -43,10 +74,11 @@ async function proxy(
         "content-type": "application/json",
         "x-review": req.headers.get("x-review") || "",
       },
-      body: req.method === "POST" ? await req.text() : undefined,
+      body,
       cache: "no-store",
     },
   );
+  if (action === "logout" && req.method === "POST") jar.delete("staff");
   if (action === "login" && result.ok) {
     const { session } = await result.json();
     jar.set("staff", session, {
@@ -54,13 +86,19 @@ async function proxy(
       sameSite: "strict",
       path: "/",
       maxAge: 28800,
-      secure: new URL(req.url).protocol === "https:",
+      secure:
+        (process.env.NODE_ENV === "production" &&
+          process.env.LOCAL_DEMO !== "true") ||
+        new URL(req.url).protocol === "https:",
     });
     return Response.json({ ok: true });
   }
   return new Response(result.body, {
     status: result.status,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "cache-control": "private, no-store",
+      "content-type": "application/json",
+    },
   });
 }
 export { proxy as GET, proxy as POST };

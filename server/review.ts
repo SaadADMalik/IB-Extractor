@@ -1,6 +1,7 @@
 import { isPaymentCommitment } from "./intake";
 import {
   fields,
+  financialSummary,
   required,
   labels,
   normalize,
@@ -122,6 +123,10 @@ export async function review(db: Db, plot: string, i: Issue) {
   for (const key of fields[i.kind]) {
     if (d[key] && problem(key, d[key]!)) ask(key, problem(key, d[key]!));
   }
+  for (const key of i.clarify ?? []) {
+    if (fields[i.kind].includes(key) && !d[key])
+      ask(key, "Please confirm the " + labels[key].toLowerCase() + ".");
+  }
   for (const key of required[i.kind])
     if (!d[key])
       ask(key, "Please share the " + labels[key].toLowerCase() + ".");
@@ -151,5 +156,12 @@ export async function review(db: Db, plot: string, i: Issue) {
   }
   if (d.min && d.max && Number(d.min) > Number(d.max))
     block("Budget minimum exceeds maximum.");
-  return { ...i, checks, blocked, missing, question };
+  return {
+    ...i,
+    summary: financialSummary(i.kind, d) ?? i.summary,
+    checks,
+    blocked,
+    missing,
+    question,
+  };
 }

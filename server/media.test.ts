@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exampleMedia, transcribe, verify } from "./media";
+import { exampleMedia, transcribe, verify, verifyBudget } from "./media";
 import { validate, extract } from "./extract";
-import { normalize, mediaSamples } from "../shared";
+import { mediaSamples } from "../e2e/fixtures";
+import { normalize } from "../shared";
 import { database } from "./db";
 import { review } from "./review";
 test("transcription verifies bytes, sends the original and rejects silence", async (t) => {
@@ -102,7 +103,7 @@ test("a complaint without a plot asks the sender without hallucinated lookups", 
     });
   });
   try {
-    const r = await extract(source, false, db);
+    const r = await extract(source, db);
     const d = await review(db, r.plot, {
       ...r.issues[0],
       id: "test",
@@ -113,4 +114,26 @@ test("a complaint without a plot asks the sender without hallucinated lookups", 
   } finally {
     await db.close();
   }
+});
+
+test("voice ranges require agreement and preserve the rest of the transcript", async () => {
+  const source = "Block D, budget 75-100 lakh rupay.";
+  const replies = ["75-80 lakh", "Block D, budget 75 se 80 lac."];
+  assert.equal(
+    await verifyBudget(source, async () => replies.shift()!),
+    "Block D, budget 75-80 lakh rupay.",
+  );
+  const conflicting = ["75-80 lakh", "70-90 lakh"];
+  await assert.rejects(
+    verifyBudget(source, async () => conflicting.shift()!),
+    /in writing/,
+  );
+  assert.equal(
+    await verifyBudget("budget 4 million", async () => assert.fail()),
+    "budget 4 million",
+  );
+  assert.equal(
+    await verifyBudget("Budget 75 se usi lakh", async () => "75-80 lakh"),
+    "Budget 75-80 lakh",
+  );
 });

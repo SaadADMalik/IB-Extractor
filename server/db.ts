@@ -29,7 +29,10 @@ export async function database(
   await query(
     `ALTER TABLE plots ADD COLUMN IF NOT EXISTS status text, ADD COLUMN IF NOT EXISTS owner text, ADD COLUMN IF NOT EXISTS marla integer, ADD COLUMN IF NOT EXISTS dues_pkr integer, ADD COLUMN IF NOT EXISTS overdue_count integer`,
   );
-  await query(`INSERT INTO plots(code,ledger,status,owner,marla,dues_pkr,overdue_count) VALUES
+  const seed =
+    process.env.NODE_ENV !== "production" || process.env.LOCAL_DEMO === "true";
+  if (seed)
+    await query(`INSERT INTO plots(code,ledger,status,owner,marla,dues_pkr,overdue_count) VALUES
  ('A-133','No matching payment on file','occupied','Amna Khan',5,50000,1),
  ('B-117','Three installments due','occupied','Zubair Ahmed',10,300000,3),
  ('D-42','No outstanding dues','occupied','Ali Raza',10,0,0),
@@ -39,9 +42,10 @@ export async function database(
   await query(
     "CREATE TABLE IF NOT EXISTS dealers(name text PRIMARY KEY,active boolean NOT NULL, representative text NOT NULL)",
   );
-  await query(
-    "INSERT INTO dealers VALUES ('Rehmat Estate',true,'Imran'),('Cedar Realty',false,'Ahmed') ON CONFLICT DO NOTHING",
-  );
+  if (seed)
+    await query(
+      "INSERT INTO dealers VALUES ('Rehmat Estate',true,'Imran'),('Cedar Realty',false,'Ahmed') ON CONFLICT DO NOTHING",
+    );
   await query(
     `CREATE TABLE IF NOT EXISTS filings(id uuid PRIMARY KEY, plot text REFERENCES plots(code), kind text NOT NULL, summary text NOT NULL, evidence text NOT NULL, reference text NOT NULL, created_at timestamptz DEFAULT now())`,
   );
@@ -56,6 +60,9 @@ export async function database(
   );
   await query(
     "CREATE UNIQUE INDEX IF NOT EXISTS one_payment_per_ref ON filings(lower(reference)) WHERE kind='payment'",
+  );
+  await query(
+    "ALTER TABLE filings ADD COLUMN IF NOT EXISTS reviewer text, ADD COLUMN IF NOT EXISTS audit jsonb NOT NULL DEFAULT '[]'",
   );
   return connection;
 }

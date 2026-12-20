@@ -11,6 +11,7 @@ export type Selected = {
 };
 export function Preview({ url, audio }: { url: string; audio: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [zoom, setZoom] = useState(1);
   if (audio) return <audio controls preload="metadata" src={url} />;
   return (
     <>
@@ -22,12 +23,40 @@ export function Preview({ url, audio }: { url: string; audio: boolean }) {
         <img src={url} alt="Attached document" />
         <ZoomIn />
       </button>
-      <dialog className="zoom" ref={dialog}>
-        <button onClick={() => dialog.current?.close()}>
-          <X />
-          Close
-        </button>
-        <img src={url} alt="Original attachment" />
+      <dialog
+        className="zoom"
+        ref={dialog}
+        aria-label="Original document"
+        onClose={() => setZoom(1)}
+      >
+        <div className="zoomTools">
+          <button
+            disabled={zoom <= 1}
+            onClick={() => setZoom(zoom - 0.5)}
+            aria-label="Zoom out"
+          >
+            −
+          </button>
+          <output>{Math.round(zoom * 100)}%</output>
+          <button
+            disabled={zoom >= 4}
+            onClick={() => setZoom(zoom + 0.5)}
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+          <button onClick={() => dialog.current?.close()}>
+            <X />
+            Close
+          </button>
+        </div>
+        <div className="zoomCanvas">
+          <img
+            style={{ width: zoom * 100 + "%" }}
+            src={url}
+            alt="Original attachment"
+          />
+        </div>
       </dialog>
     </>
   );

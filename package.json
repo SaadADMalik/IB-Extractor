@@ -9,7 +9,9 @@
     "check": "tsc --noEmit",
     "e2e": "playwright test",
     "mcp": "tsx server/mcp.ts",
-    "evaluate": "tsx eval/run.ts"
+    "evaluate": "tsx eval/run.ts",
+    "evaluate:report": "tsx eval/report.ts",
+    "evaluate:check": "tsx eval/run.ts --check && tsx eval/run.ts --check --holdout"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
