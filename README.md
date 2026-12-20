@@ -145,6 +145,10 @@ The offline evaluation check validates **101 labeled cases and 12 holdouts**. It
 
 See the [evaluation guide](eval/README.md), [recorded results and failures](eval/reports/verification.md) and [CI workflow](.github/workflows/ci.yml). Historical scores apply to the tested versions. Real handwriting and spontaneous speech need additional coverage.
 
+### Production releases
+
+Pull requests run checks only. On `main`, the [release workflow](.github/workflows/ci.yml) waits for those checks, deploys the API to Render, verifies PostgreSQL and the commit, then deploys Next.js to Vercel. Smoke checks cover both pages, version agreement and anonymous access restrictions without using Gemini. See [release setup and rollback](docs/release.md) for the required credentials and recovery steps.
+
 ## Security and Data Integrity
 
 - **Prompt injection.** System instructions are separate from sender text. The server restricts tool calls, checks quoted evidence and controls approval. Staff still verify the original source.

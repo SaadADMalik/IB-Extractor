@@ -81,7 +81,7 @@ class Api {
   }
   @Get("health") async health() {
     await db.query("SELECT 1 FROM filings LIMIT 1");
-    return { ok: true };
+    return { ok: true, commit: process.env.RENDER_GIT_COMMIT };
   }
   // Serialize writes to the same in-memory conversation, including sibling drafts.
   private mutations = new Map<string, Promise<unknown>>();
