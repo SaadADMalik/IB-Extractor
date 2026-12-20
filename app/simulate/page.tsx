@@ -10,6 +10,10 @@ async function post(action: string, data: unknown) {
     body: JSON.stringify(data),
   });
   const result = await res.json();
+  if (action === "send" && res.status === 403)
+    throw Error(
+      "Sign in to the staff register in this browser before sending a trial message.",
+    );
   if (!res.ok) throw Error(result.message || "Please retry.");
   return result;
 }
