@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const api = "https://one-inbox-saad-api.onrender.com";
 const web = "https://one-inbox-review-f8cfc17.vercel.app";
 const sha = process.env.RELEASE_SHA;
-if (!/^[0-9a-f]{40}$/.test(sha ?? "")) throw Error("Expected a full commit SHA");
+if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha ?? "")) throw Error("Expected a full commit SHA");
 
 async function request(url, options = {}) {
   return fetch(url, { ...options, signal: AbortSignal.timeout(25000), redirect: "error" });
