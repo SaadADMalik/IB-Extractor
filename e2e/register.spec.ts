@@ -1,8 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { sample, examples } from "../shared";
 test.beforeEach(async ({ request, page }) => {
-  await request.post("/api/login", { data: { password: "test-only" } });
-  await page.request.post("/api/login", { data: { password: "test-only" } });
+  const login = await request.post("/api/login", {
+    data: { password: "test-only" },
+  });
+  expect(login.ok()).toBeTruthy();
+  await page.context().addCookies((await request.storageState()).cookies);
 });
 test("plot reply preserves staff rechecks through approval", async ({
   request,
