@@ -30,7 +30,9 @@ export async function database(
     `ALTER TABLE plots ADD COLUMN IF NOT EXISTS status text, ADD COLUMN IF NOT EXISTS owner text, ADD COLUMN IF NOT EXISTS marla integer, ADD COLUMN IF NOT EXISTS dues_pkr integer, ADD COLUMN IF NOT EXISTS overdue_count integer`,
   );
   const seed =
-    process.env.NODE_ENV !== "production" || process.env.LOCAL_DEMO === "true";
+    process.env.NODE_ENV !== "production" ||
+    process.env.LOCAL_DEMO === "true" ||
+    process.env.RENDER_TRIAL === "true";
   if (seed)
     await query(`INSERT INTO plots(code,ledger,status,owner,marla,dues_pkr,overdue_count) VALUES
  ('A-133','No matching payment on file','occupied','Amna Khan',5,50000,1),

@@ -66,11 +66,25 @@ async function proxy(
       { status: 413 },
     );
   const jar = await cookies();
+  const remote = process.env.TRIAL_ORIGIN;
+  if (
+    remote &&
+    (!/^https:\/\/[a-z0-9-]+\.onrender\.com$/.test(remote) ||
+      !process.env.TRIAL_GATE)
+  )
+    return Response.json(
+      { message: "Trial configuration unavailable." },
+      { status: 503 },
+    );
   const result = await fetch(
-    "http://127.0.0.1:" + (process.env.API_PORT || 4100) + "/" + action,
+    (remote || "http://127.0.0.1:" + (process.env.API_PORT || 4100)) +
+      "/" +
+      action,
     {
+      redirect: "error",
       method: req.method,
       headers: {
+        ...(remote ? { "x-trial-gate": process.env.TRIAL_GATE! } : {}),
         "x-session": jar.get("staff")?.value || "",
         "content-type": "application/json",
         "x-review": req.headers.get("x-review") || "",

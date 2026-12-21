@@ -46,7 +46,23 @@ class StaffOnly implements CanActivate {
     return true;
   }
 }
+class TrialAccess implements CanActivate {
+  canActivate(ctx: ExecutionContext) {
+    if (process.env.RENDER_TRIAL !== "true") return true;
+    const req = ctx.switchToHttp().getRequest();
+    if (req.method === "GET" && req.path === "/health") return true;
+    if (
+      !process.env.TRIAL_GATE ||
+      req.headers["x-trial-gate"] !== process.env.TRIAL_GATE
+    )
+      throw new ForbiddenException();
+    if (ctx.getHandler() === Api.prototype.read)
+      access.reviewer(req.headers["x-session"]);
+    return true;
+  }
+}
 @Controller()
+@UseGuards(TrialAccess)
 class Api {
   @Post("login") login(@Body("password") password: string) {
     return access.login(password);
@@ -597,6 +613,13 @@ async function main() {
   db = await database(process.env.DATABASE_URL, process.env.DATA_DIR);
   const app = await NestFactory.create<NestExpressApplication>(App);
   app.useBodyParser("json", { limit: "7mb" });
-  await app.listen(Number(process.env.API_PORT || 4100), "127.0.0.1");
+  if (process.env.RENDER_TRIAL === "true") {
+    if (
+      process.env.TRIAL_GATE?.length !== 64 ||
+      process.env.LOCAL_DEMO === "true"
+    )
+      throw new Error("Invalid trial configuration");
+    await app.listen(Number(process.env.PORT || 10000), "0.0.0.0");
+  } else await app.listen(Number(process.env.API_PORT || 4100), "127.0.0.1");
 }
 main();
