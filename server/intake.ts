@@ -148,7 +148,7 @@ export function supportsIntent(
   }
   if (kind === "light") {
     const fault =
-      /\b(?:repair|fix|broken|damage\w*|leak\w*|potholes?|flood\w*|overflow\w*|blocked|clogged|missing|outage|not working|no water|no power|no electricity|garbage|rubbish|complain\w*|kharab|band|toot\w*|gira|masla|kachra|jama|saaf|theek)\b|خراب|بند|ٹوٹ|جمع|مرمت|شکایت|کچرا|لیک/i;
+      /\b(?:repair|fix|flicker\w*|blink\w*|intermittent|broken|damage\w*|leak\w*|potholes?|flood\w*|overflow\w*|blocked|clogged|missing|outage|not working|no water|no power|no electricity|garbage|rubbish|complain\w*|kharab|band|toot\w*|gira|masla|kachra|jama|saaf|theek)\b|خراب|بند|ٹوٹ|جمع|مرمت|شکایت|کچرا|لیک/i;
     const municipal =
       /\b(?:streetlights?|lights?|lamps?|water|pipes?|drains?|sewer\w*|electricity|power|paani|pani|bijli|nali|gali|road|gate|park|sanitation|hydrant|khamba|manhole|dhakkan|street|security|footpath|plot|[a-z]-\d+)\b|لائٹ|پانی|گلی|بجلی|نالی|پلاٹ/i;
     const condition =

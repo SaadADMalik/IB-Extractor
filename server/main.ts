@@ -2,7 +2,8 @@ import { withActivity } from "./activity";
 import type { Activity } from "../shared";
 import { isDeepStrictEqual } from "node:util";
 import { type NestExpressApplication } from "@nestjs/platform-express";
-import { exampleMedia, transcribe, upload } from "./media";
+import { exampleMedia, transcribe, upload, verify } from "./media";
+import { AnalysisQueue } from "./queue";
 import { Attachment } from "../shared";
 import "./env";
 import "reflect-metadata";
@@ -114,6 +115,8 @@ class Api {
     });
   }
   @Post("thread") thread(@Body("token") token: string) {
+    if (!z.string().uuid().safeParse(token).success)
+      throw new BadRequestException("Invalid conversation.");
     const sheet = this.pending.get(token);
     if (!sheet) return { closed: true };
     const i = sheet.issues.find((i) => i.question && !i.filed);
@@ -152,6 +155,17 @@ class Api {
     },
   ) {
     access.limit("reply", 90);
+    if (
+      !z
+        .object({
+          token: z.string().uuid(),
+          issue: z.string().uuid(),
+          version: z.number().int().nonnegative(),
+          reference: z.string().trim().min(1).max(120),
+        })
+        .safeParse(body).success
+    )
+      throw new BadRequestException("Check the question and answer.");
     return this.mutate(body?.token, async () => {
       const sheet = this.pending.get(body?.token);
       const i = sheet?.issues.find((i) => i.question && !i.filed);
@@ -213,6 +227,8 @@ class Api {
   @UseGuards(StaffOnly)
   @Post("attachment")
   attachment(@Body("id") id: string, @Headers("x-session") session: string) {
+    if (!z.string().uuid().safeParse(id).success)
+      throw new BadRequestException("Invalid attachment.");
     const sheet = Array.from(this.pending.values()).find((s) => s.id === id);
     if (
       sheet &&
@@ -224,6 +240,7 @@ class Api {
       throw new BadRequestException("Attachment is no longer available.");
     return file;
   }
+  private readonly analysis = new AnalysisQueue();
   private processing = 0;
   private processingMedia = 0;
   private submissions = new Map<
@@ -252,55 +269,57 @@ class Api {
     const { requestId } = data.data;
     const activity: Activity[] = [];
     const run = () =>
-      withActivity(activity, async () => {
-        if (
-          this.processing >= 6 ||
-          this.pending.size + this.processing >= 100 ||
-          ((demo || media) &&
-            this.attachments.size + this.processingMedia >= 25)
-        )
-          throw new BadRequestException(
-            "Inbox capacity reached. Ask staff to clear pending items.",
-          );
-        this.processing++;
-        if (demo || media) this.processingMedia++;
-        try {
-          const file = demo ? await exampleMedia(demo) : media;
-          const source = file
-            ? [caption, await transcribe(file)].filter(Boolean).join("\n\n")
-            : caption;
-          const { plot, issues } = await extract(source, db);
-          const sheet: Sheet = {
-            id: randomUUID(),
-            source,
-            plot,
-            media: file
-              ? file.mime.startsWith("audio/")
-                ? "audio"
-                : "image"
-              : undefined,
-            caption: file ? caption : undefined,
-            activity,
-            mode: "Gemini",
-            plotOrigin: plot ? "Message" : undefined,
-            issues: issues.map((i) => ({
-              ...i,
+      this.analysis.run(() =>
+        withActivity(activity, async () => {
+          if (
+            this.pending.size + this.processing >= 100 ||
+            ((demo || media) &&
+              this.attachments.size + this.processingMedia >= 25)
+          )
+            throw new BadRequestException(
+              "Inbox capacity reached. Ask staff to clear pending items.",
+            );
+          this.processing++;
+          if (demo || media) this.processingMedia++;
+          try {
+            const file = demo ? await exampleMedia(demo) : media;
+            const source = file
+              ? [caption, await transcribe(file)].filter(Boolean).join("\n\n")
+              : caption;
+            const { plot, issues } = await extract(source, db);
+            const sheet: Sheet = {
               id: randomUUID(),
-              version: 0,
-              checks: [],
-            })),
-          };
-          await this.refresh(sheet, plot);
-          const token = randomUUID();
-          if (file) this.attachments.set(sheet.id, file);
-          this.note(sheet, "intake");
-          this.pending.set(token, sheet);
-          return { token };
-        } finally {
-          this.processing--;
-          if (demo || media) this.processingMedia--;
-        }
-      });
+              source,
+              plot,
+              media: file
+                ? file.mime.startsWith("audio/")
+                  ? "audio"
+                  : "image"
+                : undefined,
+              caption: file ? caption : undefined,
+              activity,
+              mode: "Gemini",
+              plotOrigin: plot ? "Message" : undefined,
+              issues: issues.map((i) => ({
+                ...i,
+                id: randomUUID(),
+                version: 0,
+                checks: [],
+              })),
+            };
+            await this.refresh(sheet, plot);
+            const token = randomUUID();
+            if (file) this.attachments.set(sheet.id, file);
+            this.note(sheet, "intake");
+            this.pending.set(token, sheet);
+            return { token };
+          } finally {
+            this.processing--;
+            if (demo || media) this.processingMedia--;
+          }
+        }),
+      );
+    if (media) verify(media);
     if (!requestId) return run();
     const digest = createHash("sha256")
       .update(JSON.stringify(data.data))
@@ -477,10 +496,22 @@ class Api {
       parsed.data;
     access.require(session, kind);
     const thread = this.find(id)?.token;
-    if (!thread) return { id, inserted: false };
+    if (confirm !== "confirm") throw new ForbiddenException();
+    const replay = async () => {
+      const rows = await db.query(
+        "SELECT id FROM filings WHERE id=$1 AND kind=$2",
+        [id, kind],
+      );
+      if (!rows.length)
+        throw new BadRequestException(
+          "Draft closed without filing. Check the register.",
+        );
+      return { id, inserted: false };
+    };
+    if (!thread) return replay();
     return this.mutate(thread, async () => {
       const entry = this.find(id);
-      if (!entry || entry.issue.filed) return { id, inserted: false };
+      if (!entry || entry.issue.filed) return replay();
       const { token, sheet, issue } = entry;
       access.require(session, issue.kind);
       if (

@@ -30,7 +30,7 @@ export default function Sender() {
     [error, warn] = useState(""),
     [busy, lock] = useState(false);
   useEffect(() => {
-    if (!token || state.closed) return;
+    if (!token || busy || state.closed) return;
     let stopped = false,
       timer: ReturnType<typeof setTimeout>;
     async function check() {
@@ -47,7 +47,7 @@ export default function Sender() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [token, state.closed]);
+  }, [token, busy, state.closed]);
   const attempt = useRef<{
     text: string;
     attachment?: Selected;

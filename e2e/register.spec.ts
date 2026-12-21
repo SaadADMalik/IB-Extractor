@@ -376,6 +376,14 @@ test("dismissal checks session and version and preserves independent issues", as
   expect(
     (await request.post("/api/dismiss", { headers, data })).ok(),
   ).toBeTruthy();
+  expect(
+    (
+      await request.post("/api/approve", {
+        headers,
+        data: { ...fee, plot: sheet.plot },
+      })
+    ).status(),
+  ).toBe(400);
   const remaining = (await list()).find((s: any) => s.id === sheet.id).issues;
   expect(remaining.map((i: any) => i.kind)).toEqual(["light"]);
   const sibling = remaining[0];

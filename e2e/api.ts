@@ -17,7 +17,7 @@ globalThis.fetch = async (url, init) => {
       : mediaSamples.receipt.text
     : body.tools
       ? "skip"
-      : JSON.stringify(fixture(part.text));
+      : JSON.stringify(fixture(JSON.parse(part.text).msg));
   return Response.json({
     candidates: [{ content: { role: "model", parts: [{ text }] } }],
   });
