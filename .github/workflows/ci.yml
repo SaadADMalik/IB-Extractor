@@ -102,7 +102,7 @@ jobs:
             echo "::error::This commit is no longer the tip of main"; exit 1;
           }
           if [ -n "$ROLLBACK" ]; then
-            [[ "$ROLLBACK" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            [[ "$ROLLBACK" =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ ]] || exit 1
             git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$ROLLBACK" >/dev/null
             git grep -q RENDER_GIT_COMMIT "$ROLLBACK" -- server/main.ts
             git grep -q RELEASE_SHA "$ROLLBACK" -- 'app/api/*/route.ts'

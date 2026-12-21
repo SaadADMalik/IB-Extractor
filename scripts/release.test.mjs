@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const sha = "1".repeat(40);
+const sha = "1".repeat(64);
 process.env.RELEASE_SHA = sha;
 const hook = "https://api.render.com/deploy/srv-dcjuend9el5s73au59ig?key=example";
 
