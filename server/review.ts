@@ -87,7 +87,12 @@ export async function review(
     };
   if (i.kind === "promise" && !isPaymentCommitment(i.evidence))
     block("No explicit commitment to pay was found in the original evidence.");
-  if (!plot && i.kind !== "lead" && i.kind !== "invoice")
+  if (
+    !plot &&
+    i.kind !== "lead" &&
+    i.kind !== "invoice" &&
+    !["serviceRequest", "marketingRequest"].includes(i.kind)
+  )
     ask(
       "plot",
       "Which plot is this about? Please include the block, for example A-133.",
@@ -179,7 +184,17 @@ export async function review(
             "Please confirm the full name on the ownership documents.",
           );
       }
-      if (["fee", "payment", "promise", "transfer"].includes(i.kind)) {
+      if (
+        [
+          "fee",
+          "payment",
+          "promise",
+          "transfer",
+          "financeRequest",
+          "recoveryRequest",
+          "transferRequest",
+        ].includes(i.kind)
+      ) {
         const dues = await get("lookupDues");
         checks.push(dues.ledger + " · PKR " + money(dues.dues_pkr) + " due");
         if (i.kind === "transfer" && dues.dues_pkr > 0)

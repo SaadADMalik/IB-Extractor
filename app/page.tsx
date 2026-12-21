@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   departments,
+  isRequest,
   Issue,
   Sheet,
   RecordRow,
@@ -369,11 +370,13 @@ export default function Page() {
                 <h1>
                   {sheet.plot
                     ? "Plot " + sheet.plot
-                    : sheet.issues[0]?.kind === "invoice"
-                      ? "Invoice review"
-                      : sheet.issues[0]?.kind === "review"
-                        ? "General review"
-                        : "Enquiry"}
+                    : isRequest(active.kind)
+                      ? departments[active.kind] + " request"
+                      : sheet.issues[0]?.kind === "invoice"
+                        ? "Invoice review"
+                        : sheet.issues[0]?.kind === "review"
+                          ? "General review"
+                          : "Enquiry"}
                 </h1>
                 {sheet.plotOrigin === "Reply" && (
                   <small>Plot supplied by sender reply</small>
@@ -420,7 +423,13 @@ export default function Page() {
                   ) : (
                     <p>No register checks available.</p>
                   )}
-                  {["fee", "payment", "promise"].includes(active.kind) && (
+                  {[
+                    "fee",
+                    "payment",
+                    "promise",
+                    "financeRequest",
+                    "recoveryRequest",
+                  ].includes(active.kind) && (
                     <p className="notice">
                       Reported by sender. Filing leaves the ledger unchanged.
                     </p>
@@ -442,7 +451,9 @@ export default function Page() {
                       onClick={() => go(i.id)}
                     >
                       <small>0{n + 1}</small>
-                      {title[i.kind]}
+                      {isRequest(i.kind)
+                        ? departments[i.kind] + " request"
+                        : title[i.kind]}
                       <span className={!ready(i) ? "amber" : ""}>
                         {i.filed
                           ? "Filed ✓"
@@ -469,6 +480,14 @@ export default function Page() {
                               </p>
                             )}
                           </div>
+                        )}
+                        {isRequest(i.kind) && (
+                          <p className="notice">
+                            Filing logs this request only. For a booking,
+                            deposit, payment promise, transfer or possession,
+                            choose the specific record type and recheck its
+                            requirements.
+                          </p>
                         )}
                         <label>
                           Department and record type
@@ -665,7 +684,12 @@ export default function Page() {
                       {r.reviewer || "Legacy filing"}
                     </small>
                     <h2>
-                      {r.plot || (r.kind === "invoice" ? "Invoice" : "Enquiry")}{" "}
+                      {r.plot ||
+                        (isRequest(r.kind)
+                          ? "Request"
+                          : r.kind === "invoice"
+                            ? "Invoice"
+                            : "Enquiry")}{" "}
                       · {displaySummary(r.summary)}
                     </h2>
                     {r.reference}
@@ -762,11 +786,13 @@ export default function Page() {
                           </span>
                           <strong>
                             {s.plot ||
-                              (i.kind === "review"
-                                ? "General review"
-                                : i.kind === "invoice"
-                                  ? "Invoice"
-                                  : "Enquiry")}
+                              (isRequest(i.kind)
+                                ? "Request"
+                                : i.kind === "review"
+                                  ? "General review"
+                                  : i.kind === "invoice"
+                                    ? "Invoice"
+                                    : "Enquiry")}
                           </strong>
                           <span className="what">
                             {displaySummary(i.summary)}

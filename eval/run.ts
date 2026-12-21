@@ -30,12 +30,17 @@ const meta = {
   model,
   ...(root.endsWith("replay") ? { selection: cases.map((c) => c.id) } : {}),
   dataset: hash([
-    holdout ? "eval/holdout.json" : "eval/suite.json",
+    root.endsWith("unseen")
+      ? "eval/unseen.json"
+      : holdout
+        ? "eval/holdout.json"
+        : "eval/suite.json",
     ...cases.flatMap((c) => (c.file ? [c.file] : [])),
   ]),
   pipeline: hash([
     "shared.ts",
     "server/extract.ts",
+    "server/prompts.ts",
     "server/media.ts",
     "server/review.ts",
     "server/tools.ts",
@@ -174,7 +179,8 @@ async function run() {
         failures >= 3
       )
         break;
-      if (c !== order.at(-1)) await wait(9000);
+      if (c !== order.at(-1))
+        await wait(Number(process.env.EVAL_INTERVAL_MS || 9000));
     }
   } finally {
     await db.close();

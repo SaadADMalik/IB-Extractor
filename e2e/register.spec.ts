@@ -519,7 +519,7 @@ test("search, status filters, evidence and keyboard review on a phone", async ({
   await page.locator(".row").press("Enter");
   await page.getByLabel("Amount (PKR)").focus();
   await expect(page.locator("mark")).toHaveText("1 lakh");
-  await page.getByText("Agent activity").press("Enter");
+  await page.locator(".eventLog summary").press("Enter");
   await expect(page.getByText("Owner found")).toBeVisible();
   await expect(page.getByText("Dues found")).toBeVisible();
   await page.screenshot({
@@ -705,5 +705,30 @@ test("unrouted messages need a staff route and recheck before filing", async ({
   expect(await revised.json()).toMatchObject({
     kind: "light",
     missing: "plot",
+  });
+});
+
+test("staff can check and file a quoted general request without a fictitious plot", async ({
+  page,
+  request,
+}) => {
+  const source = "Please issue a gate pass for my mother.";
+  expect(
+    (await request.post("/api/send", { data: { source } })).ok(),
+  ).toBeTruthy();
+  await page.goto("/");
+  await page.locator(".row").filter({ hasText: "Gate pass request" }).click();
+  await expect(page.getByLabel("Request in sender’s words")).toHaveValue(
+    source,
+  );
+  await expect(page.getByText(/Filing logs this request only/)).toBeVisible();
+  await expect(page.locator(".eventStats")).toContainText("1 draft");
+  await expect(page.locator(".eventStats")).toContainText("model time");
+  await page.getByText("File record", { exact: true }).click();
+  await expect(page.getByText("Daily register")).toBeVisible();
+  const rows = await (await request.get("/api/records")).json();
+  expect(rows.find((r: any) => r.kind === "serviceRequest")).toMatchObject({
+    plot: null,
+    details: { requestText: source },
   });
 });

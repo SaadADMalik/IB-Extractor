@@ -14,7 +14,11 @@ if (
   throw Error("Replay selection differs");
 const fingerprint = createHash("sha256");
 for (const path of [
-  holdout ? "eval/holdout.json" : "eval/suite.json",
+  root.endsWith("unseen")
+    ? "eval/unseen.json"
+    : holdout
+      ? "eval/holdout.json"
+      : "eval/suite.json",
   ...cases.flatMap((c) => (c.file ? [c.file] : [])),
 ])
   fingerprint.update(readFileSync(path));
@@ -122,8 +126,8 @@ lines.push(
   "",
   "## First attempts by group",
   "",
-  "| Group | Complete match | Route | Fields |",
-  "| --- | --- | --- | --- |",
+  "| Group | Complete match | Departments | Record types | Fields |",
+  "| --- | --- | --- | --- | --- |",
 );
 for (const [k, g] of Object.entries(groups))
   lines.push(
@@ -132,12 +136,31 @@ for (const [k, g] of Object.entries(groups))
       " | " +
       g.full.join("/") +
       " | " +
+      g.departments.join("/") +
+      " | " +
       g.routes.join("/") +
       " | " +
       g.fields.join("/") +
       " |",
   );
 lines.push(
+  "",
+  "## Latest attempts by group",
+  "",
+  "| Group | Complete match | Departments | Record types | Fields |",
+  "| --- | --- | --- | --- | --- |",
+  ...Object.keys(groups).map((k) => {
+    const g = metrics(latest.filter((r) => r.bucket === k || r.set === k));
+    return (
+      "| " +
+      k +
+      " | " +
+      [g.full, g.departments, g.routes, g.fields]
+        .map((pair) => pair.join("/"))
+        .join(" | ") +
+      " |"
+    );
+  }),
   "",
   "## Usage across attempts",
   "",

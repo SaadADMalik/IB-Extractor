@@ -1,6 +1,6 @@
 # One Inbox
 
-[Live register](https://one-inbox-review-f8cfc17.vercel.app/) · [Sender simulator](https://one-inbox-review-f8cfc17.vercel.app/simulate) · [Local setup](#quick-start--docker-compose) · [Evaluation results](eval/reports/verification.md)
+[Live register](https://one-inbox-review-f8cfc17.vercel.app/) · [Sender simulator](https://one-inbox-review-f8cfc17.vercel.app/simulate) · [Local setup](#quick-start--docker-compose) · [Evaluation results](eval/reports/current.md)
 
 ## What it does
 
@@ -49,6 +49,10 @@ Sign-in requires a password only. Hosted passwords are kept out of this public r
 | Customer Service and Complaints | Streetlight or drainage complaint | Location, duration and separate repair tasks |
 | Marketing and Leads | Plot enquiry | Contact details, preferred block, size and budget range |
 | File Transfer and Possession | Transfer or possession request | Plot, ownership and dues |
+
+When the department is clear but no specialized record fits, staff can file a general request with a source quote and optional contact and date fields. For example, a refund request goes to Finance and a gate pass request goes to Customer Service. Filing records the request only. It cannot issue a refund, amend a booking or transfer ownership. Sales, Finance, Recovery and Transfer requests need a verified plot. Marketing and Customer Service requests can be independent of a plot.
+
+Expand **Agent activity** to see the actual model calls, tool outcomes and review decisions. The summary shows the original draft count, matched lookups and summed model request time. It excludes queue time. Activity is hidden when sibling drafts are outside the reviewer’s permissions.
 
 Staff can search and filter the register, inspect field evidence, preview media, correct routing, recheck edits and dismiss drafts. Each issue has an independent approval decision.
 
@@ -145,9 +149,9 @@ npm run e2e
 npm run evaluate:check
 ```
 
-The offline evaluation check validates **101 labeled cases and 12 holdouts**. It does not measure model accuracy. For a live run, configure the Gemini key and run `npm run evaluate` followed by `npm run evaluate:report`. These calls consume quota.
+The offline evaluation check validates **101 labeled cases, 12 holdouts and 36 unfamiliar messages**. It does not measure model accuracy. For a live run, configure the Gemini key and run `npm run evaluate` followed by `npm run evaluate:report`. These calls consume quota.
 
-See the [evaluation guide](eval/README.md), [recorded results and failures](eval/reports/verification.md) and [CI workflow](.github/workflows/ci.yml). Historical scores apply to the tested versions. Real handwriting and spontaneous speech need additional coverage.
+See the [evaluation guide](eval/README.md), [recorded results and failures](eval/reports/current.md) and [CI workflow](.github/workflows/ci.yml). Historical scores apply to the tested versions. Real handwriting and spontaneous speech need additional coverage.
 
 ### Production releases
 
@@ -161,7 +165,20 @@ Pull requests run checks only. On `main`, the [release workflow](.github/workflo
 - **Access control.** Department permissions apply on the server. Sessions expire after eight hours and logout revokes them. Staff assigned to a shared message can see its full source and attachments.
 - **Capacity.** Three analyses run concurrently. Up to nine additional jobs wait for at most 15 seconds. Expired jobs leave the queue before model execution.
 
-## Limitations and Design Decisions
+## Architecture decisions
+
+| Choice | Reason and trade-off |
+| --- | --- |
+| One NestJS service | Conversation state and approval share one process. This keeps Compose small and limits horizontal scaling. |
+| Bounded model loop | One planning round exposes read-only tools. The server validates tool arguments and repeats required checks independently. |
+| Specialized records plus general requests | The model can route unfamiliar wording without inventing a financial transaction. Unclear destinations stay in General review until a reviewer chooses a route. |
+| Temporary drafts | Keeping unapproved data in memory follows the approval requirement. Restarting discards pending work. |
+| PostgreSQL for approved records | Unique indexes prevent duplicate payment references and bookings across concurrent approvals. |
+| One multimodal provider | Text, voice and images share a single integration and quota. Provider delays and rate limits can affect all three. |
+
+[Agent prompts](server/prompts.ts), [conversation state](server/conversations.ts) and [approval](server/approval.ts) are separate from the [HTTP controller](server/main.ts). The shared record definitions are in [shared.ts](shared.ts).
+
+## Limitations
 
 - The simulator represents WhatsApp, SMS and email delivery. Direct provider integrations are outside this demo.
 - Drafts, attachments, sessions and queued jobs stay in one API process. Sleep or restart can discard them. Approved filings persist in PostgreSQL.

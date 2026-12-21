@@ -1,10 +1,10 @@
 import { withActivity } from "./activity";
 import type { Activity } from "../shared";
-import { isDeepStrictEqual } from "node:util";
+import { approve, requirePaymentEvidence } from "./approval";
+import { Conversations } from "./conversations";
 import { type NestExpressApplication } from "@nestjs/platform-express";
 import { exampleMedia, transcribe, upload, verify } from "./media";
 import { AnalysisQueue } from "./queue";
-import { Attachment } from "../shared";
 import "./env";
 import "reflect-metadata";
 import {
@@ -34,10 +34,10 @@ import {
 } from "../shared";
 import { review, clean, detailsSchema } from "./review";
 import { extract } from "./extract";
-import { intakeText, paymentContext } from "./intake";
+import { intakeText } from "./intake";
 import { CanActivate, ExecutionContext, UseGuards } from "@nestjs/common";
 import { Access, staff } from "./access";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 const access = new Access(staff(process.env));
 let db: Awaited<ReturnType<typeof database>>;
 class StaffOnly implements CanActivate {
@@ -64,6 +64,7 @@ class TrialAccess implements CanActivate {
 @Controller()
 @UseGuards(TrialAccess)
 class Api {
+  private readonly conversations = new Conversations();
   @Post("login") login(@Body("password") password: string) {
     return access.login(password);
   }
@@ -83,42 +84,10 @@ class Api {
     await db.query("SELECT 1 FROM filings LIMIT 1");
     return { ok: true, commit: process.env.RENDER_GIT_COMMIT };
   }
-  // Serialize writes to the same in-memory conversation, including sibling drafts.
-  private mutations = new Map<string, Promise<unknown>>();
-  private async mutate<T>(key: string, action: () => Promise<T>) {
-    const previous = this.mutations.get(key);
-    const task = (previous ?? Promise.resolve()).then(action, action);
-    this.mutations.set(key, task);
-    try {
-      return await task;
-    } finally {
-      if (this.mutations.get(key) === task) this.mutations.delete(key);
-    }
-  }
-  private note(
-    sheet: Sheet,
-    action: "intake" | "reply" | "revision" | "filed" | "dismissed",
-    events: Activity[] = [],
-  ) {
-    const open = sheet.issues.filter((i) => !i.filed);
-    sheet.activity = [
-      ...(sheet.activity ?? []),
-      ...events,
-      {
-        type: "review" as const,
-        action,
-        count: open.length,
-        waiting: open.filter((i) => i.question).length,
-        held: open.filter((i) => i.blocked).length,
-      },
-    ].slice(-120);
-  }
-  private history = new WeakMap<Issue, object[]>();
-  private pending = new Map<string, Sheet>();
   @UseGuards(StaffOnly)
   @Get("inbox")
   inbox(@Headers("x-session") session: string) {
-    return Array.from(this.pending.values()).flatMap((s) => {
+    return Array.from(this.conversations.pending.values()).flatMap((s) => {
       const issues = s.issues.filter((i) => access.allows(session, i.kind));
       if (!issues.some((i) => !i.filed)) return [];
       return [
@@ -133,7 +102,7 @@ class Api {
   @Post("thread") thread(@Body("token") token: string) {
     if (!z.string().uuid().safeParse(token).success)
       throw new BadRequestException("Invalid conversation.");
-    const sheet = this.pending.get(token);
+    const sheet = this.conversations.pending.get(token);
     if (!sheet) return { closed: true };
     const i = sheet.issues.find((i) => i.question && !i.filed);
     return {
@@ -182,8 +151,8 @@ class Api {
         .safeParse(body).success
     )
       throw new BadRequestException("Check the question and answer.");
-    return this.mutate(body?.token, async () => {
-      const sheet = this.pending.get(body?.token);
+    return this.conversations.mutate(body?.token, async () => {
+      const sheet = this.conversations.pending.get(body?.token);
       const i = sheet?.issues.find((i) => i.question && !i.filed);
       if (
         !sheet ||
@@ -226,32 +195,24 @@ class Api {
         if (next.missing === key) throw new BadRequestException(next.question);
         Object.assign(i, next);
       }
-      this.note(sheet, "reply", events);
+      this.conversations.note(sheet, "reply", events);
       return this.thread(body.token);
     });
   }
-  private requirePaymentEvidence(sheet: Sheet, issue: Issue) {
-    if (
-      issue.kind === "payment" &&
-      !paymentContext(intakeText(sheet.source), issue.evidence)
-    )
-      throw new BadRequestException(
-        "A payment needs a deposit claim or receipt in the original evidence.",
-      );
-  }
-  private attachments = new Map<string, Attachment>();
   @UseGuards(StaffOnly)
   @Post("attachment")
   attachment(@Body("id") id: string, @Headers("x-session") session: string) {
     if (!z.string().uuid().safeParse(id).success)
       throw new BadRequestException("Invalid attachment.");
-    const sheet = Array.from(this.pending.values()).find((s) => s.id === id);
+    const sheet = Array.from(this.conversations.pending.values()).find(
+      (s) => s.id === id,
+    );
     if (
       sheet &&
       !sheet.issues.some((i) => !i.filed && access.allows(session, i.kind))
     )
       throw new ForbiddenException();
-    const file = this.attachments.get(id);
+    const file = this.conversations.attachments.get(id);
     if (!file)
       throw new BadRequestException("Attachment is no longer available.");
     return file;
@@ -259,10 +220,6 @@ class Api {
   private readonly analysis = new AnalysisQueue();
   private processing = 0;
   private processingMedia = 0;
-  private submissions = new Map<
-    string,
-    { digest: string; result: Promise<{ token: string }> }
-  >();
   @Post("send") async read(@Body() body: unknown) {
     access.limit("send");
     const data = z
@@ -288,9 +245,9 @@ class Api {
       this.analysis.run(() =>
         withActivity(activity, async () => {
           if (
-            this.pending.size + this.processing >= 100 ||
+            this.conversations.pending.size + this.processing >= 100 ||
             ((demo || media) &&
-              this.attachments.size + this.processingMedia >= 25)
+              this.conversations.attachments.size + this.processingMedia >= 25)
           )
             throw new BadRequestException(
               "Inbox capacity reached. Ask staff to clear pending items.",
@@ -325,9 +282,9 @@ class Api {
             };
             await this.refresh(sheet, plot);
             const token = randomUUID();
-            if (file) this.attachments.set(sheet.id, file);
-            this.note(sheet, "intake");
-            this.pending.set(token, sheet);
+            if (file) this.conversations.attachments.set(sheet.id, file);
+            this.conversations.note(sheet, "intake");
+            this.conversations.pending.set(token, sheet);
             return { token };
           } finally {
             this.processing--;
@@ -336,43 +293,7 @@ class Api {
         }),
       );
     if (media) verify(media);
-    if (!requestId) return run();
-    const digest = createHash("sha256")
-      .update(JSON.stringify(data.data))
-      .digest("hex");
-    const existing = this.submissions.get(requestId);
-    if (existing) {
-      if (existing.digest !== digest)
-        throw new BadRequestException(
-          "Use a new request ID for a different submission.",
-        );
-      return existing.result;
-    }
-    const result = run();
-    this.submissions.set(requestId, { digest, result });
-    try {
-      const sent = await result;
-      setTimeout(
-        () => this.submissions.delete(requestId),
-        15 * 60 * 1000,
-      ).unref();
-      return sent;
-    } catch (error) {
-      this.submissions.delete(requestId);
-      throw error;
-    }
-  }
-  private find(id: string) {
-    for (const [token, sheet] of this.pending) {
-      const issue = sheet.issues.find((i) => i.id === id);
-      if (issue) return { sheet, issue, token };
-    }
-  }
-  private releaseClosed(token: string, sheet: Sheet) {
-    if (sheet.issues.every((i) => i.filed)) {
-      this.pending.delete(token);
-      this.attachments.delete(sheet.id);
-    }
+    return this.conversations.submit(requestId, data.data, run);
   }
   @UseGuards(StaffOnly)
   @Post("dismiss")
@@ -390,10 +311,10 @@ class Api {
         "Confirm the current draft before dismissing.",
       );
     const { id, version } = parsed.data;
-    const token = this.find(id)?.token;
+    const token = this.conversations.find(id)?.token;
     if (!token) throw new BadRequestException("Draft already closed.");
-    return this.mutate(token, async () => {
-      const entry = this.find(id);
+    return this.conversations.mutate(token, async () => {
+      const entry = this.conversations.find(id);
       if (!entry || entry.issue.filed || entry.issue.version !== version)
         throw new BadRequestException("Draft changed. Review again.");
       const { sheet, issue } = entry;
@@ -401,8 +322,8 @@ class Api {
       sheet.issues = sheet.issues.filter((item) => item !== issue);
       // Old activity may describe the dismissed department's private checks.
       sheet.activity = [];
-      this.note(sheet, "dismissed");
-      this.releaseClosed(token, sheet);
+      this.conversations.note(sheet, "dismissed");
+      this.conversations.releaseClosed(token, sheet);
       return { dismissed: true };
     });
   }
@@ -420,10 +341,10 @@ class Api {
       })
       .safeParse(body);
     if (!r.success) throw new BadRequestException("Check the supplied fields.");
-    const token = this.find(r.data.id)?.token;
+    const token = this.conversations.find(r.data.id)?.token;
     if (!token) throw new BadRequestException("Draft changed. Review again.");
-    return this.mutate(token, async () => {
-      const entry = this.find(r.data.id);
+    return this.conversations.mutate(token, async () => {
+      const entry = this.conversations.find(r.data.id);
       if (!entry || entry.issue.filed || entry.issue.version !== r.data.version)
         throw new BadRequestException("Draft changed. Review again.");
       const { issue, sheet } = entry;
@@ -435,7 +356,7 @@ class Api {
         details: clean(r.data.kind, r.data.details),
         version: issue.version + 1,
       };
-      this.requirePaymentEvidence(sheet, candidate);
+      requirePaymentEvidence(sheet, candidate);
       if (usesReference(candidate.kind) && candidate.reference) {
         const error = problem("reference", candidate.reference);
         if (error) throw new BadRequestException(error);
@@ -475,15 +396,15 @@ class Api {
       if (issue.version !== r.data.version || issue.filed)
         throw new BadRequestException("Draft changed.");
       Object.assign(issue, updated);
-      const history = this.history.get(issue) ?? [];
+      const history = this.conversations.history.get(issue) ?? [];
       history.push({
         action: "rechecked",
         reviewer: access.reviewer(session).name,
         at: new Date().toISOString(),
         version: updated.version,
       });
-      this.history.set(issue, history.slice(-100));
-      this.note(sheet, "revision", events);
+      this.conversations.history.set(issue, history.slice(-100));
+      this.conversations.note(sheet, "revision", events);
       return updated;
     });
   }
@@ -494,117 +415,7 @@ class Api {
     @Body() body: unknown,
     @Headers("x-review") confirm: string,
   ) {
-    const parsed = z
-      .object({
-        id: z.string().uuid(),
-        plot: z.string(),
-        kind: z.enum(kinds),
-        summary: z.string().trim().min(1).max(240),
-        reference: z.string().trim().max(64),
-        evidence: z.string(),
-        details: detailsSchema,
-        version: z.number(),
-      })
-      .safeParse(body);
-    if (!parsed.success)
-      throw new BadRequestException("Check the supplied fields.");
-    const { id, plot, kind, summary, reference, evidence, details, version } =
-      parsed.data;
-    access.require(session, kind);
-    const thread = this.find(id)?.token;
-    if (confirm !== "confirm") throw new ForbiddenException();
-    const replay = async () => {
-      const rows = await db.query(
-        "SELECT id FROM filings WHERE id=$1 AND kind=$2",
-        [id, kind],
-      );
-      if (!rows.length)
-        throw new BadRequestException(
-          "Draft closed without filing. Check the register.",
-        );
-      return { id, inserted: false };
-    };
-    if (!thread) return replay();
-    return this.mutate(thread, async () => {
-      const entry = this.find(id);
-      if (!entry || entry.issue.filed) return replay();
-      const { token, sheet, issue } = entry;
-      access.require(session, issue.kind);
-      if (
-        confirm !== "confirm" ||
-        kind !== issue.kind ||
-        sheet.plot !== plot ||
-        issue.evidence !== evidence
-      )
-        throw new ForbiddenException("Review expired. Reopen the message.");
-      if (issue.version !== version)
-        throw new BadRequestException("New information arrived. Review again.");
-      this.requirePaymentEvidence(sheet, issue);
-      if (issue.missing)
-        throw new BadRequestException(
-          "Wait for the sender or recheck corrected fields.",
-        );
-      if (
-        reference !== issue.reference ||
-        !isDeepStrictEqual(clean(kind, details), issue.details)
-      )
-        throw new BadRequestException("Recheck changed fields before filing.");
-      const events: Activity[] = [];
-      const current = await withActivity(events, () =>
-        review(db, plot, {
-          ...issue,
-          summary,
-          reference,
-          details: clean(kind, details),
-        }),
-      );
-      if (current.summary !== summary)
-        throw new BadRequestException(
-          "The summary differs from the checked financial fields. Recheck the draft before filing.",
-        );
-      if (
-        current.blocked ||
-        current.question ||
-        JSON.stringify(current.checks) !== JSON.stringify(issue.checks)
-      ) {
-        throw new BadRequestException(
-          current.blocked ||
-            current.question ||
-            "Values changed. Recheck before filing.",
-        );
-      }
-      if (issue.version !== version || issue.filed)
-        throw new BadRequestException("Draft changed. Review again.");
-      const rows = await db.query(
-        "INSERT INTO filings(id,plot,kind,summary,reference,evidence,details,source_id,reviewer,audit) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING id",
-        [
-          id,
-          plot || null,
-          kind,
-          current.summary,
-          usesReference(kind) ? reference : "",
-          evidence,
-          JSON.stringify(current.details),
-          sheet.id,
-          access.reviewer(session).name,
-          JSON.stringify([
-            ...(this.history.get(issue) ?? []),
-            {
-              action: "approved",
-              reviewer: access.reviewer(session).name,
-              at: new Date().toISOString(),
-              version,
-            },
-          ]),
-        ],
-      );
-      if (!rows.length)
-        throw new BadRequestException("Already filed. Check the register.");
-      Object.assign(issue, current, { filed: true });
-      this.note(sheet, "filed", events);
-      this.releaseClosed(token, sheet);
-      return { id, inserted: true };
-    });
+    return approve(db, access, this.conversations, session, body, confirm);
   }
 }
 @Module({ controllers: [Api] })

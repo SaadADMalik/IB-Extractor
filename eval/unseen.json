@@ -1,0 +1,631 @@
+[
+  {
+    "id": "unseen-1",
+    "bucket": "roman",
+    "text": "Plot A-133 ki booking cancel karwani hai.",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "salesRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-2",
+    "bucket": "english",
+    "text": "Can you move my existing reservation on plot A-133 into a different block?",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "salesRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-3",
+    "bucket": "urdu",
+    "text": "پلاٹ اے کی بکنگ منسوخ کرنے کا طریقہ بتائیں۔",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "salesRequest",
+        "missing": "plot",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-4",
+    "bucket": "english",
+    "text": "Please correct the spelling on my booking form for plot D-42.",
+    "plot": "D-42",
+    "issues": [
+      {
+        "kind": "salesRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-5",
+    "bucket": "roman",
+    "text": "Plot B-117 ke booking form mein nominee badalna hai.",
+    "plot": "B-117",
+    "issues": [
+      {
+        "kind": "salesRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-6",
+    "bucket": "roman",
+    "text": "Plot A-133 ka cheque bank ne wapas kar diya. Ab kya karun?",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "financeRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-7",
+    "bucket": "english",
+    "text": "I need a refund of my reservation money for plot D-42.",
+    "plot": "D-42",
+    "issues": [
+      {
+        "kind": "financeRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-8",
+    "bucket": "urdu",
+    "text": "پلاٹ A-133 کے لیے سالانہ ٹیکس سرٹیفکیٹ دے دیں۔",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "financeRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-9",
+    "bucket": "english",
+    "text": "Can Accounts send me a statement for plot B-117?",
+    "plot": "B-117",
+    "issues": [
+      {
+        "kind": "financeRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-10",
+    "bucket": "english",
+    "text": "The bank reversed my debit for plot A-133. Please reconcile the ledger.",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "financeRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-11",
+    "bucket": "roman",
+    "text": "Plot B-117 ki baqi qistein dobara schedule karwa dein.",
+    "plot": "B-117",
+    "issues": [
+      {
+        "kind": "recoveryRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-12",
+    "bucket": "english",
+    "text": "I lost my job and cannot meet the arrears timetable for plot B-117.",
+    "plot": "B-117",
+    "issues": [
+      {
+        "kind": "recoveryRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-13",
+    "bucket": "urdu",
+    "text": "پلاٹ A-133 کی بقایا رقم کے لیے مزید مہلت درکار ہے۔",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "recoveryRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-14",
+    "bucket": "english",
+    "text": "Please pause collection calls on plot A-133 during my hospital stay.",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "recoveryRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-15",
+    "bucket": "english",
+    "text": "Can I speak to the collections team about restructuring what I owe?",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "recoveryRequest",
+        "missing": "plot",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-16",
+    "bucket": "english",
+    "text": "Please issue a second gate pass for my mother.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "serviceRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-17",
+    "bucket": "roman",
+    "text": "Meri gaari ka naya entry sticker chahiye.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "serviceRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-18",
+    "bucket": "urdu",
+    "text": "مجھے مہمانوں کے لیے ایک دن کا داخلہ پاس چاہیے۔",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "serviceRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-19",
+    "bucket": "english",
+    "text": "Could you reserve the community hall for my family gathering?",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "serviceRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-20",
+    "bucket": "english",
+    "text": "Please arrange wheelchair assistance at reception.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "serviceRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-21",
+    "bucket": "english",
+    "text": "Can your team organise a guided site tour for our group?",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "marketingRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-22",
+    "bucket": "roman",
+    "text": "Mujhe Sunday ka site visit arrange kar dein.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "marketingRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-23",
+    "bucket": "urdu",
+    "text": "براہ کرم اشتہاری پیغامات کی فہرست سے میرا نمبر نکال دیں۔",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "marketingRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-24",
+    "bucket": "english",
+    "text": "Please send your latest campaign artwork to our agency.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "marketingRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-25",
+    "bucket": "roman",
+    "text": "We would like to host your promotional stall at our exhibition.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "marketingRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-26",
+    "bucket": "english",
+    "text": "Plot B-117 owner passed away. What succession papers are needed?",
+    "plot": "B-117",
+    "issues": [
+      {
+        "kind": "transferRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-27",
+    "bucket": "roman",
+    "text": "Plot D-42 ki NOC ki certified copy chahiye.",
+    "plot": "D-42",
+    "issues": [
+      {
+        "kind": "transferRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-28",
+    "bucket": "urdu",
+    "text": "پلاٹ A-133 کے وراثتی کاغذات کی فہرست بھیج دیں۔",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "transferRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-29",
+    "bucket": "english",
+    "text": "How do I replace the lost allotment certificate for plot D-42?",
+    "plot": "D-42",
+    "issues": [
+      {
+        "kind": "transferRequest",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot",
+      "lookupDues"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-30",
+    "bucket": "english",
+    "text": "I need a certified copy of the ownership file.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "transferRequest",
+        "missing": "plot",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-31",
+    "bucket": "english",
+    "text": "Plot D-42. A stranger keeps photographing my children at the entrance.",
+    "plot": "D-42",
+    "issues": [
+      {
+        "kind": "light",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-32",
+    "bucket": "roman",
+    "text": "Plot A-133 ke saath wale ne meri zameen pe deewar bana di.",
+    "plot": "A-133",
+    "issues": [
+      {
+        "kind": "light",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-33",
+    "bucket": "urdu",
+    "text": "پلاٹ B-117 کے سامنے رات بھر شور ہوتا ہے۔",
+    "plot": "B-117",
+    "issues": [
+      {
+        "kind": "light",
+        "missing": "",
+        "blocked": false,
+        "fields": {}
+      }
+    ],
+    "tools": [
+      "lookupPlot"
+    ],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-34",
+    "bucket": "english",
+    "text": "Please look into the matter I mentioned.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "review",
+        "missing": "",
+        "blocked": true,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-35",
+    "bucket": "roman",
+    "text": "Aaj ka match bohot acha tha.",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "review",
+        "missing": "",
+        "blocked": true,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  },
+  {
+    "id": "unseen-36",
+    "bucket": "urdu",
+    "text": "مجھے کچھ مدد درکار ہے۔",
+    "plot": "",
+    "issues": [
+      {
+        "kind": "review",
+        "missing": "",
+        "blocked": true,
+        "fields": {}
+      }
+    ],
+    "tools": [],
+    "set": "holdout"
+  }
+]

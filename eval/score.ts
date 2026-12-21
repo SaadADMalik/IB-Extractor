@@ -1,3 +1,4 @@
+import { departments } from "../shared";
 import type { Activity, Issue, Field } from "../shared";
 import type { Case } from "./cases";
 export type Attempt = {
@@ -174,6 +175,13 @@ export function score(c: Case, r: Attempt) {
     set: c.set,
     bucket: c.bucket,
     pass,
+    department:
+      !r.error &&
+      !r.rejected &&
+      same(
+        kinds.map((k) => departments[k]),
+        c.issues.map((i) => departments[i.kind]),
+      ),
     route,
     plot,
     decisions,
@@ -199,7 +207,7 @@ export function metrics(rows: ReturnType<typeof score>[]) {
   type Row = (typeof rows)[number];
   const ratio = (
     a: Row[],
-    key: "pass" | "route" | "decisions" | "checks" | "selection",
+    key: "department" | "pass" | "route" | "decisions" | "checks" | "selection",
   ) => [a.filter((r) => r[key]).length, a.length];
   const sum = (key: "fields" | "correct" | "claims") =>
     rows.reduce((n, r) => n + r[key], 0);
@@ -211,6 +219,7 @@ export function metrics(rows: ReturnType<typeof score>[]) {
     latencies[Math.ceil(latencies.length * p) - 1] ?? null;
   return {
     full: ratio(rows, "pass"),
+    departments: ratio(rows, "department"),
     routes: ratio(rows, "route"),
     decisions: ratio(rows, "decisions"),
     fields: [sum("correct"), sum("fields")],

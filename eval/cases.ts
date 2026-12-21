@@ -41,12 +41,19 @@ const spec = z
   .refine((c) => !!c.text !== !!c.file)
   .refine((c) => (c.bucket === "duplicate") === !!c.existingPayment);
 export type Case = z.infer<typeof spec>;
-export function inventory(holdout = false) {
+export function inventory(holdout = false, unseen = false) {
   const cases = spec
     .array()
     .parse(
       JSON.parse(
-        readFileSync(holdout ? "eval/holdout.json" : "eval/suite.json", "utf8"),
+        readFileSync(
+          unseen
+            ? "eval/unseen.json"
+            : holdout
+              ? "eval/holdout.json"
+              : "eval/suite.json",
+          "utf8",
+        ),
       ),
     );
   for (const key of ["id", "input"]) {
@@ -56,7 +63,7 @@ export function inventory(holdout = false) {
     )
       throw Error("Duplicate " + key);
   }
-  if (!holdout)
+  if (!holdout && !unseen)
     for (const [bucket, n] of Object.entries(quotas))
       if (cases.filter((c) => c.bucket === bucket).length !== n)
         throw Error("Incorrect count for " + bucket);
@@ -67,12 +74,14 @@ export function inventory(holdout = false) {
 export function evaluationSet(args: string[]) {
   const holdout = args.includes("--holdout"),
     replay = args.find((a) => a.startsWith("--replay="));
-  const all = inventory(holdout);
+  const unseen = args.includes("--unseen");
+  if (unseen && (holdout || replay)) throw Error("Use --unseen separately");
+  const all = inventory(holdout, unseen);
   if (!replay)
     return {
       holdout,
       cases: all,
-      root: "eval/runs/" + (holdout ? "holdout" : "suite"),
+      root: "eval/runs/" + (unseen ? "unseen" : holdout ? "holdout" : "suite"),
     };
   if (holdout) throw Error("Keep the holdout separate");
   const ids = replay.slice("--replay=".length).split(",");

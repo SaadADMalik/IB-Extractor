@@ -49,7 +49,7 @@ function eventLine(e: Activity) {
       reply: "Reply processed",
       revision: "Staff changes checked",
       filed: "Record filed",
-        dismissed: "Draft dismissed without filing",
+      dismissed: "Draft dismissed without filing",
     }[e.action],
     info: [
       e.count + " open",
@@ -63,10 +63,30 @@ function eventLine(e: Activity) {
 }
 export function ActivityLog({ events }: { events: Activity[] }) {
   if (!events.length) return null;
+  const modelCalls = events.filter((e) => e.type === "model");
+  const elapsed = modelCalls.reduce((sum, e) => sum + e.ms, 0);
+  const lookups = events.filter((e) => e.type === "tool");
+  const initial = events.find(
+    (e) => e.type === "review" && e.action === "intake",
+  );
+  const stats = [
+    initial?.type === "review" &&
+      initial.count + " " + (initial.count === 1 ? "draft" : "drafts"),
+    lookups.length > 0 &&
+      lookups.filter((e) => e.found).length +
+        "/" +
+        lookups.length +
+        " lookups matched",
+    modelCalls.length > 0 && (elapsed / 1000).toFixed(1) + "s model time",
+  ].filter(Boolean);
   return (
     <details className="eventLog">
       <summary>
-        <Pulse /> Agent activity <b>{events.length}</b>
+        <Pulse />
+        <span className="eventHeading">
+          <span>Agent activity</span>
+          <span className="eventStats">{stats.join(" · ")}</span>
+        </span>
         <ChevronDown />
       </summary>
       <ol>

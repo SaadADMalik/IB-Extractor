@@ -677,6 +677,8 @@ summary {
   padding: 17px 20px;
   font-size: 15px;
 }
+.eventHeading {display:grid;gap:5px;min-width:0}
+.eventStats {font-size:13px;font-weight:400;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
 .eventLog summary::-webkit-details-marker {
   display: none;
 }

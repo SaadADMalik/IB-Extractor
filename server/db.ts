@@ -55,7 +55,7 @@ export async function database(
     "ALTER TABLE filings ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}', ADD COLUMN IF NOT EXISTS source_id uuid, DROP CONSTRAINT IF EXISTS filings_kind_check",
   );
   await query(
-    `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='filings'::regclass AND conname='filings_route' AND pg_get_constraintdef(oid) LIKE '%invoice%') THEN ALTER TABLE filings DROP CONSTRAINT IF EXISTS filings_route, ADD CONSTRAINT filings_route CHECK(kind IN ('light','fee','booking','payment','lead','transfer','promise','invoice')); END IF; END $$`,
+    `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='filings'::regclass AND conname='filings_route' AND pg_get_constraintdef(oid) LIKE '%transferRequest%') THEN ALTER TABLE filings DROP CONSTRAINT IF EXISTS filings_route, ADD CONSTRAINT filings_route CHECK(kind IN ('light','fee','booking','payment','lead','transfer','promise','invoice','salesRequest','financeRequest','recoveryRequest','serviceRequest','marketingRequest','transferRequest')); END IF; END $$`,
   );
   await query(
     "CREATE UNIQUE INDEX IF NOT EXISTS one_booking_per_plot ON filings(plot) WHERE kind='booking'",

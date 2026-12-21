@@ -12,7 +12,7 @@
     "mcp": "tsx server/mcp.ts",
     "evaluate": "tsx eval/run.ts",
     "evaluate:report": "tsx eval/report.ts",
-    "evaluate:check": "tsx eval/run.ts --check && tsx eval/run.ts --check --holdout"
+    "evaluate:check": "tsx eval/run.ts --check && tsx eval/run.ts --check --holdout && tsx eval/run.ts --check --unseen"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
