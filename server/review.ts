@@ -58,6 +58,7 @@ export async function review(
   plot: string,
   i: Issue,
   original = i.evidence,
+  voiceCaption?: string,
 ) {
   const checks: string[] = [];
   const d = { ...i.details };
@@ -108,11 +109,36 @@ export async function review(
       }
       if (["transfer", "promise"].includes(i.kind)) {
         const owner = await get("lookupOwner");
+        // Typed spelling takes precedence over speech only when the sender
+        // explicitly labels a single owner and the register independently agrees.
+        if (owner && voiceCaption !== undefined && i.version <= 1) {
+          const names = [
+            ...voiceCaption.matchAll(
+              /^[ \t]*(?:owner|مالک)[ \t]*[:=][ \t]*([^\r\n]+)$/gim,
+            ),
+          ];
+          const typed = names.length === 1 ? names[0][1].trim() : "";
+          if (typed && typed.toLowerCase() === owner.owner.toLowerCase()) {
+            d.owner = typed;
+            sources.owner = { origin: "Message", quote: typed };
+          } else if (
+            typed ||
+            (d.owner && d.owner.toLowerCase() !== owner.owner.toLowerCase())
+          ) {
+            delete d.owner;
+            delete sources.owner;
+            ask(
+              "owner",
+              "Please type the full owner's name exactly as spelled on the ownership documents.",
+            );
+          }
+        }
         // A register hit alone is not a sender claim. Only recover an exact
         // self-identification or explicitly named owner on initial intake.
         if (
           owner &&
           !d.owner &&
+          missing !== "owner" &&
           !i.clarify?.includes("owner") &&
           i.version <= 1
         ) {

@@ -43,9 +43,9 @@ export function intakeText(source: string) {
 }
 
 const receiptHeading =
-  /\b(?:(?:deposit|payment|bank)\s+slip|(?:instal+ment|payment|bank|cash)\s+receipt|receipt\s+(?:no|number|#))\b|رسید/i;
+  /\b(?:(?:deposit|payment|bank|bank[ -]+transfer)\s+slip|(?:instal+ment|payment|bank|bank[ -]+transfer|cash)\s+receipt|receipt\s+(?:no|number|#))\b|رسید/i;
 const reported =
-  /\b(?:paid|deposited|transferred(?=\s+(?:funds|money|pkr|rs|\d))|credited|remitted|payment\s+(?:received|made|sent|successful)|(?:received|rec[’']?d)\s+payment|cash deposit|(?:payment|deposit)\s*(?:of\s+)?(?:pkr|rs\.?|(?=\d)\d+|ref\b)|(?:jama|jamaa|ada)\s+(?:kar|kr|ki|k[ai]rwa|k[ai]rva|hu[ai])\w*)\b|(?:جمع|ادا)\s*(?:کر|کی|ہو)/i;
+  /\b(?:paid|deposited|transferred(?=\s+(?:funds|money|pkr|rs|\d))|credited|remitted|payment\s+(?:received|made|sent|successful|completed)|(?:received|rec[’']?d)\s+payment|cash deposit|(?:payment|deposit)\s*(?:of\s+)?(?:pkr|rs\.?|(?=\d)\d+|ref\b)|(?:jama|jamaa|ada)\s+(?:kar|kr|ki|k[ai]rwa|k[ai]rva|hu[ai])\w*)\b|(?:جمع|ادا)\s*(?:کر|کی|ہو)/i;
 const unconfirmed =
   /\b(?:not|never|unpaid|failed|cancelled|reversed|fake|false|hypothetical|example|pretend|nahi[n]?|nhi|will be paid|to be paid|should be paid|must be paid|will pay|will deposit|will transfer|going to pay|plan to pay|how (?:do|can|to) I? ?(?:pay|deposit)|please (?:pay|deposit)|want to deposit)\b|نہیں|جعلی|کر(?:وں|ے) گا/i;
 const labeledAmount =
@@ -67,6 +67,15 @@ export function paymentContext(
   const document = lines.some(
     (line) => receiptHeading.test(line) && !unconfirmed.test(line),
   );
+  // A transfer receipt may also be a notice of a failed or pending transfer.
+  // Never rely on the amount line alone when the document contradicts it.
+  if (
+    document &&
+    /\b(?:failed|pending|reversed|declined|cancelled|canceled|unsuccessful|not\s+(?:paid|completed|successful|processed))\b/i.test(
+      source,
+    )
+  )
+    return;
   const matched: string[] = [];
   let cursor = 0;
   for (const [index, line] of lines.entries()) {
@@ -153,6 +162,9 @@ export function supportsIntent(
   return true;
 }
 
+// A day followed by its month is a distinct date, not another money column.
+const followingDate =
+  /^[ \t]+(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?[ \t]+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?!\p{L})/iu;
 // Only accept a complete, recognizable money token, never a fragment of a larger number.
 export function supportedMoney(source: string, value: string) {
   const normalized = normalize("amount", value);
@@ -186,7 +198,7 @@ export function supportedMoney(source: string, value: string) {
       continue;
     if (
       (/(?:^|\s)\d+[ \t]+$/.test(before) && /^\d/.test(literal)) ||
-      /^[ \t]+\d{1,3}\b/.test(after)
+      (/^[ \t]+\d{1,3}\b/.test(after) && !followingDate.test(after))
     )
       continue;
     if (

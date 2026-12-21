@@ -134,6 +134,7 @@ class Api {
               plot,
               { ...i, version: i.version + 1 },
               intakeText(sheet.source),
+              sheet.media === "audio" ? (sheet.caption ?? "") : undefined,
             ),
       ),
     );

@@ -269,6 +269,11 @@ export function validate(source: string, raw: unknown) {
       const details = clean(i.kind, quotes);
       recoverFields(i.kind, details, source, i.evidence, quotes);
       if (i.kind === "lead") {
+        if (source.includes("[budget unclear]")) {
+          delete details.min;
+          clarify.delete("min");
+          clarify.add("max");
+        }
         const blocks = [...source.matchAll(/(?:\bblock|بلاک)\s+([a-z])\b/gi)];
         if (new Set(blocks.map((m) => m[1].toUpperCase())).size > 1) {
           const last = blocks.at(-1)!;

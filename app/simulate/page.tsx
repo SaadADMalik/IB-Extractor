@@ -154,9 +154,11 @@ export default function Sender() {
               placeholder={
                 attachment?.demo
                   ? "Sample ready to send"
-                  : attachment
-                    ? "Optional note or plot number"
-                    : "Salam, plot A-133…"
+                  : attachment?.media?.mime.startsWith("audio/")
+                    ? "Optional note. For exact spelling, type Owner: followed by the full name on its own line."
+                    : attachment
+                      ? "Optional note or plot number"
+                      : "Salam, plot A-133…"
               }
               maxLength={3000}
               value={text}
