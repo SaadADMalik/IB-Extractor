@@ -27,6 +27,17 @@ export function fixture(source: string) {
     reference,
     values: Object.entries(d).map(([key, value]) => ({ key, value })),
   });
+  if (source === "Invoice 5432 Acme Ltd Total USD 30.92")
+    return {
+      plot: "",
+      issues: [
+        item("invoice", "Review", {
+          vendor: "Acme Ltd",
+          invoiceNo: "5432",
+          printedTotal: "USD 30.92",
+        }),
+      ],
+    };
   if (source === "Paid PKR 5000, transaction reference TX-8301")
     return {
       plot: "",

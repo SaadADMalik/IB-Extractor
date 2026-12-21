@@ -20,6 +20,7 @@ export const departments = {
   light: "Customer Service",
   fee: "Finance",
   payment: "Finance",
+  invoice: "Finance",
   booking: "Sales",
   promise: "Recovery",
   lead: "Marketing and Leads",
@@ -29,6 +30,7 @@ export const title = {
   light: "Service complaint",
   fee: "Late fee dispute",
   payment: "Payment verification",
+  invoice: "Invoice review",
   booking: "Booking request",
   promise: "Payment promise",
   lead: "Property enquiry",
@@ -37,6 +39,9 @@ export const title = {
 export type Kind = keyof typeof departments;
 export const kinds = Object.keys(title) as [Kind, ...Kind[]];
 export const labels = {
+  vendor: "Vendor",
+  invoiceNo: "Invoice number",
+  printedTotal: "Total as printed (include currency)",
   client: "Client name",
   phone: "Contact number",
   owner: "Owner name",
@@ -60,6 +65,7 @@ export const labels = {
 export type Field = keyof typeof labels;
 export type Fields = Partial<Record<Field, string>>;
 export const fields: Record<Kind, Field[]> = {
+  invoice: ["vendor", "invoiceNo", "date", "printedTotal"],
   light: ["location", "duration"],
   fee: ["date"],
   payment: ["amount", "date", "method"],
@@ -79,6 +85,7 @@ export const fields: Record<Kind, Field[]> = {
   transfer: ["request", "owner", "buyer"],
 };
 export const required: Record<Kind, Field[]> = {
+  invoice: ["vendor", "printedTotal"],
   light: [],
   fee: [],
   payment: ["amount"],
@@ -286,6 +293,10 @@ export function financialSummary(
   }
   const amount = value("amount");
   switch (kind) {
+    case "invoice":
+      return ["Invoice for review", value("vendor"), value("printedTotal")]
+        .filter(Boolean)
+        .join(" · ");
     case "payment":
       return amount
         ? "Reported deposit · verify PKR " + amount

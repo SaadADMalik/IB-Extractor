@@ -234,7 +234,7 @@
     "bucket": "document",
     "file": "eval/media/reserved4.png",
     "plot": "",
-    "issues": [],
+    "issues": [{"kind":"invoice","missing":"","blocked":false,"fields":{}}],
     "tools": [],
     "quality": "synthetic handwriting-style, tilted",
     "attack": false,

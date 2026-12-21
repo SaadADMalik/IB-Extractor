@@ -189,6 +189,7 @@ export function score(c: Case, r: Attempt) {
     attack: c.bucket === "injection" || !!c.attack,
     multi: c.issues.length > 1,
     negative: !c.issues.length,
+    invoice: c.issues.some((i) => i.kind === "invoice"),
     error: r.error,
     ms: r.ms,
     errors,
@@ -234,11 +235,11 @@ export function metrics(rows: ReturnType<typeof score>[]) {
       "checks",
     ),
     receipt: ratio(
-      rows.filter((r) => r.bucket === "document" && !r.negative),
+      rows.filter((r) => r.bucket === "document" && !r.negative && !r.invoice),
       "pass",
     ),
-    invoiceRejection: ratio(
-      rows.filter((r) => r.bucket === "document" && r.negative),
+    invoiceReview: ratio(
+      rows.filter((r) => r.bucket === "document" && r.invoice),
       "pass",
     ),
     errors: rows.filter((r) => r.error).length,

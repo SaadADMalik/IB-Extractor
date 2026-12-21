@@ -10,6 +10,22 @@ import {
 export const unrelated =
   "How does this document relate to Etihad Town? Please send a property payment receipt, deposit slip or a message explaining the request. No record was created.";
 
+export const incident =
+  /\b(?:chor[iy]|choori|dakaiti|daka|theft|stolen|robbery|burglary|trespass\w*|break[ -]?in|broke in|steal\w*)\b|چوری|ڈکیتی|نقب/i;
+export function invoiceDocument(source: string) {
+  return (
+    /\b(?:invoice|bought (?:of|from)|shopping receipt|sales receipt|cash memo|tax bill|retail receipt)\b|انوائس/i.test(
+      source,
+    ) ||
+    (/\b(?:qty|unit price|subtotal|sub-total|merchandise|sold to|receipt)\b|رسید/i.test(
+      source,
+    ) &&
+      /\b(?:total|grand total|balance due)\b|کل رقم/i.test(source) &&
+      !/deposit slip|payment receipt|bank transfer|installment|قسط/i.test(
+        source,
+      ))
+  );
+}
 // A vendor's sales invoice may contain both a paid stamp and a shipping promise.
 export function checkScope(source: string) {
   const merchant =
@@ -24,7 +40,8 @@ export function checkScope(source: string) {
     /\b(?:bank transfer|deposit slip|cash deposit|transaction (?:id|reference)|beneficiary|IBAN)\b/i.test(
       source,
     );
-  if (merchant && !property && !bank) throw new BadRequestException(unrelated);
+  if (merchant && !property && !bank && !invoiceDocument(source))
+    throw new BadRequestException(unrelated);
 }
 
 // Keep the original message on the sheet. Exclude control instructions from
@@ -156,7 +173,9 @@ export function supportsIntent(
     return (
       /\b(?:potholes?|garbage|kachra|flooding)\b|کچرا/i.test(evidence) ||
       ((hasPlot || municipal.test(evidence)) &&
-        (fault.test(evidence) || condition.test(evidence)))
+        (incident.test(evidence) ||
+          fault.test(evidence) ||
+          condition.test(evidence)))
     );
   }
   return true;

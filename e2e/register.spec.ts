@@ -649,3 +649,28 @@ test("staff pages cannot be framed and the API rejects cross-site forms and over
   });
   expect(big.status()).toBe(413);
 });
+
+test("Finance can approve a vendor invoice without a plot or deposit", async ({
+  request,
+}) => {
+  const source = "Invoice 5432 Acme Ltd Total USD 30.92";
+  expect(
+    (await request.post("/api/send", { data: { source } })).ok(),
+  ).toBeTruthy();
+  const sheet = (await (await request.get("/api/inbox")).json()).find(
+    (s: any) => s.source === source,
+  );
+  const records = async () =>
+    (await (await request.get("/api/records")).json()).filter(
+      (r: any) => r.details.invoiceNo === "5432",
+    );
+  expect(await records()).toHaveLength(0);
+  const response = await request.post("/api/approve", {
+    headers: { "x-review": "confirm" },
+    data: { ...sheet.issues[0], plot: sheet.plot },
+  });
+  expect(await response.json()).toMatchObject({ inserted: true });
+  expect(await records()).toMatchObject([
+    { kind: "invoice", plot: null, details: { printedTotal: "USD 30.92" } },
+  ]);
+});

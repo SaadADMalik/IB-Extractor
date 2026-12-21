@@ -366,7 +366,13 @@ export default function Page() {
                   {sheet.mode} · {sheet.issues.length}{" "}
                   {sheet.issues.length === 1 ? "issue" : "issues"}
                 </small>
-                <h1>{sheet.plot ? "Plot " + sheet.plot : "Enquiry"}</h1>
+                <h1>
+                  {sheet.plot
+                    ? "Plot " + sheet.plot
+                    : sheet.issues[0]?.kind === "invoice"
+                      ? "Invoice review"
+                      : "Enquiry"}
+                </h1>
                 {sheet.plotOrigin === "Reply" && (
                   <small>Plot supplied by sender reply</small>
                 )}
@@ -657,7 +663,8 @@ export default function Page() {
                       {r.reviewer || "Legacy filing"}
                     </small>
                     <h2>
-                      {r.plot || "Enquiry"} · {displaySummary(r.summary)}
+                      {r.plot || (r.kind === "invoice" ? "Invoice" : "Enquiry")}{" "}
+                      · {displaySummary(r.summary)}
                     </h2>
                     {r.reference}
                     {!!r.audit?.length && (
@@ -751,7 +758,12 @@ export default function Page() {
                               <MessageSquare />
                             )}
                           </span>
-                          <strong>{s.plot || "Enquiry"}</strong>
+                          <strong>
+                            {s.plot ||
+                              (s.issues[0]?.kind === "invoice"
+                                ? "Invoice"
+                                : "Enquiry")}
+                          </strong>
                           <span className="what">
                             {displaySummary(i.summary)}
                             <small>

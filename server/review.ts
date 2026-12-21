@@ -78,7 +78,7 @@ export async function review(
   }
   if (i.kind === "promise" && !isPaymentCommitment(i.evidence))
     block("No explicit commitment to pay was found in the original evidence.");
-  if (!plot && i.kind !== "lead")
+  if (!plot && i.kind !== "lead" && i.kind !== "invoice")
     ask(
       "plot",
       "Which plot is this about? Please include the block, for example A-133.",

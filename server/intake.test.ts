@@ -15,18 +15,19 @@ const payment = (amount: string) => ({
   evidence: "Recd Payment",
   values: [{ key: "amount", value: amount }],
 });
-test("the historical invoice never produces a departmental draft", () => {
+test("a historical invoice becomes a Finance draft, never a payment or promise", () => {
   const source =
     "Bought of Allentown Crockery Co.\nDEC 6 1897\n4 13 16 00\nRecd Payment\n" +
     delivery;
-  assert.throws(
-    () => validate(source, { plot: "", issues: [payment("16 00"), promise] }),
-    /How does this document relate/,
+  const result = validate(source, {
+    plot: "",
+    issues: [payment("16 00"), promise],
+  });
+  assert.deepEqual(
+    result.issues.map((i) => i.kind),
+    ["invoice"],
   );
-  assert.throws(
-    () => checkScope("Retail invoice. Qty 1. Lamps. Total 16.00"),
-    /No record/,
-  );
+  assert.deepEqual(result.issues[0].details, {});
   assert.doesNotThrow(() =>
     checkScope("Etihad Town installment invoice for A-133"),
   );
@@ -256,4 +257,52 @@ test("use corrected marla size without guessing between alternatives", () => {
   assert.equal(size("Five marla, sorry, eight marla."), "8");
   assert.equal(size("5 marla or 8 marla?"), undefined);
   assert.equal(size("5 or 8 marla?"), undefined);
+});
+
+test("compact Roman Urdu plot and attempted theft survive empty model output", () => {
+  const source =
+    "mere plot A122 pe kuch log chori karne aye the, maine pakarne laga lekin wo bhaag gaye";
+  const result = validate(source, { plot: "", issues: [] });
+  assert.equal(result.plot, "A-122");
+  assert.equal(result.issues[0].kind, "light");
+  assert.equal(result.issues[0].evidence, source);
+});
+test("an invoice needs no plot, preserves currency and can be filed only after review", async () => {
+  const source = "Invoice No. A-133\nAcme Ltd\nTotal 30.92 USD";
+  const {
+    plot,
+    issues: [i],
+  } = validate(source, {
+    plot: "A-133",
+    issues: [
+      {
+        kind: "invoice",
+        summary: "Review",
+        evidence: "Acme Ltd",
+        values: [
+          { key: "vendor", value: "Acme Ltd" },
+          { key: "printedTotal", value: "30.92 USD" },
+          { key: "invoiceNo", value: "Invoice No." },
+        ],
+      },
+    ],
+  });
+  assert.equal(plot, "");
+  assert.deepEqual(i.details, {
+    vendor: "Acme Ltd",
+    printedTotal: "30.92 USD",
+  });
+  const db = await database("", "memory://");
+  try {
+    const draft = await review(db, plot, {
+      ...i,
+      id: "invoice",
+      checks: [],
+      version: 1,
+    });
+    assert.ok(!draft.missing && !draft.blocked);
+    assert.deepEqual(await db.query("SELECT * FROM filings"), []);
+  } finally {
+    await db.close();
+  }
 });
