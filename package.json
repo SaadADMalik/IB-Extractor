@@ -5,6 +5,7 @@
     "dev": "concurrently -k \"npm:api\" \"next dev --webpack -H 127.0.0.1\"",
     "api": "tsx server/main.ts",
     "build": "next build --webpack",
+    "build:api": "tsc -p tsconfig.api.json",
     "test": "tsx --test server/*.test.ts",
     "check": "tsc --noEmit",
     "e2e": "playwright test",

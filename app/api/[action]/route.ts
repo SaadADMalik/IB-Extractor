@@ -112,6 +112,9 @@ async function proxy(
     status: result.status,
     headers: {
       "cache-control": "private, no-store",
+      ...(action === "health" && process.env.RELEASE_SHA
+        ? { "x-frontend-commit": process.env.RELEASE_SHA }
+        : {}),
       "content-type": "application/json",
     },
   });

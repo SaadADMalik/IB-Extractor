@@ -4,13 +4,18 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      rollback:
+        description: "Optional full SHA of a previous main release to restore"
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
@@ -34,6 +39,8 @@ jobs:
         if: matrix.check == 'Unit and integration'
         run: |
           npm run check
+          npm run build:api
+          node --test scripts/release.test.mjs
           npm test
       - name: Build and run Chromium workflows
         if: matrix.check == 'Browser E2E'
@@ -64,3 +71,66 @@ jobs:
           tar -xzf scan.tar.gz gitleaks
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/gitleaks" git --log-opts="--all" --redact --no-banner
+
+  production:
+    name: Release and verify production
+    needs: [tests, secrets]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://one-inbox-review-f8cfc17.vercel.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Check credentials and reject stale runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
+          HAS_TOKEN: ${{ secrets.VERCEL_TOKEN != '' }}
+          ROLLBACK: ${{ inputs.rollback }}
+        run: |
+          test "$HAS_HOOK" = true || { echo "::error::Missing production RENDER_DEPLOY_HOOK"; exit 1; }
+          test "$HAS_TOKEN" = true || { echo "::error::Missing production VERCEL_TOKEN"; exit 1; }
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" || {
+            echo "::error::This commit is no longer the tip of main"; exit 1;
+          }
+          if [ -n "$ROLLBACK" ]; then
+            [[ "$ROLLBACK" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$ROLLBACK" >/dev/null
+            git grep -q RENDER_GIT_COMMIT "$ROLLBACK" -- server/main.ts
+            git grep -q RELEASE_SHA "$ROLLBACK" -- 'app/api/*/route.ts'
+          fi
+          echo "RELEASE_SHA=${ROLLBACK:-$GITHUB_SHA}" >> "$GITHUB_ENV"
+      - name: Prepare frontend and pinned CLI
+        run: |
+          mkdir "$RUNNER_TEMP/ui"
+          git archive "$RELEASE_SHA" app public shared.ts next.config.mjs package.json package-lock.json tsconfig.json | tar -x -C "$RUNNER_TEMP/ui"
+          npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund vercel@69.6.0
+      - name: Deploy and verify Render API and PostgreSQL
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: node scripts/release.mjs deploy-api
+      - name: Deploy Next.js to Vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_RCE3XH0wpygl7u3S2zxngFbn
+          VERCEL_PROJECT_ID: prj_sHCI8wWzkEBDLfAPiczZciP9q4ss
+        run: |
+          cd "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/tools/node_modules/.bin/vercel" deploy --prod --yes --token "$VERCEL_TOKEN" --env "RELEASE_SHA=$RELEASE_SHA"
+      - name: Verify production pages and API access controls
+        run: node scripts/release.mjs smoke
+      - name: Report release outcome
+        if: always()
+        run: |
+          echo "### Production ${RELEASE_SHA:-$GITHUB_SHA} — ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ job.status }}" != success ]; then
+            echo "::error::Release incomplete. Check both live versions and follow docs/release.md before retrying."
+          fi
