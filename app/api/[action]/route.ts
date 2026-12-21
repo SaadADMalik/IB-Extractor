@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+export const maxDuration = 240;
 const limit = 7 * 1024 * 1024;
 async function boundedBody(req: Request) {
   const reader = req.body?.getReader();
@@ -76,11 +77,40 @@ async function proxy(
       { message: "Trial configuration unavailable." },
       { status: 503 },
     );
+  // A sleeping Render instance can respond with HTML even when the route expects JSON.
+  // Wait on a safe readiness check, never replay a staff mutation or upload.
+  const unavailable = () =>
+    Response.json(
+      {
+        message:
+          "The register service is starting or unavailable. Please retry shortly.",
+      },
+      {
+        status: 503,
+        headers: { "cache-control": "no-store", "retry-after": "5" },
+      },
+    );
+  if (remote && action === "login" && req.method === "POST") {
+    const until = Date.now() + 60000;
+    while (true) {
+      const health = await fetch(remote + "/health", {
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(12000),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (health?.ok === true) break;
+      if (Date.now() >= until) return unavailable();
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
   const result = await fetch(
     (remote || "http://127.0.0.1:" + (process.env.API_PORT || 4100)) +
       "/" +
       action,
     {
+      signal: AbortSignal.timeout(action === "send" ? 220000 : 20000),
       redirect: "error",
       method: req.method,
       headers: {
@@ -92,10 +122,14 @@ async function proxy(
       body,
       cache: "no-store",
     },
-  );
+  ).catch(() => null);
+  if (!result) return unavailable();
+  const data = await result.json().catch(() => null);
+  if (!data || typeof data !== "object") return unavailable();
   if (action === "logout" && req.method === "POST") jar.delete("staff");
   if (action === "login" && result.ok) {
-    const { session } = await result.json();
+    const { session } = data;
+    if (typeof session !== "string" || !session) return unavailable();
     jar.set("staff", session, {
       httpOnly: true,
       sameSite: "strict",
@@ -108,7 +142,7 @@ async function proxy(
     });
     return Response.json({ ok: true });
   }
-  return new Response(result.body, {
+  return Response.json(data, {
     status: result.status,
     headers: {
       "cache-control": "private, no-store",

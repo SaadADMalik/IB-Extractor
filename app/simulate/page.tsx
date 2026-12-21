@@ -5,11 +5,24 @@ import { Send } from "lucide-react";
 import { sample, examples, labels, Field } from "../../shared";
 async function post(action: string, data: unknown) {
   const res = await fetch("/api/" + action, {
+    signal: AbortSignal.timeout(action === "send" ? 230000 : 25000),
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(data),
+  }).catch(() => {
+    throw Error(
+      "Connection interrupted. Your message is still here. Please retry.",
+    );
   });
-  const result = await res.json();
+  const result = await res.json().catch(() => null);
+  if (res.status === 413)
+    throw Error(
+      "Attachment too large for this host. Please choose a smaller file.",
+    );
+  if (!result || typeof result !== "object")
+    throw Error(
+      "The register service is starting or unavailable. Please retry shortly.",
+    );
   if (action === "send" && res.status === 403)
     throw Error(
       "Sign in to the staff register in this browser before sending a trial message.",
@@ -40,7 +53,12 @@ export default function Sender() {
     async function check() {
       try {
         const t = await post("thread", { token });
-        if (!stopped) update(t);
+        if (!stopped) {
+          update(t);
+          warn((prev) =>
+            prev === "Connection interrupted. Retrying…" ? "" : prev,
+          );
+        }
       } catch {
         if (!stopped) warn("Connection interrupted. Retrying…");
       }
@@ -52,6 +70,15 @@ export default function Sender() {
       clearTimeout(timer);
     };
   }, [token, busy, state.closed]);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setWaiting(false);
+      return;
+    }
+    const t = setTimeout(() => setWaiting(true), 8000);
+    return () => clearTimeout(t);
+  }, [busy]);
   const attempt = useRef<{
     text: string;
     attachment?: Selected;
@@ -179,6 +206,12 @@ export default function Sender() {
               <Send />
               {busy ? "Sending…" : "Send message"}
             </button>
+            {waiting && (
+              <p role="status">
+                Still waiting for analysis. Keep this tab open. You don’t need
+                to resend.
+              </p>
+            )}
           </>
         ) : (
           <>

@@ -170,3 +170,34 @@ test("Urdu size keeps original digits and does not guess between alternatives", 
   assert.equal(unclear.details.size, undefined);
   assert.ok(unclear.clarify?.includes("size"));
 });
+
+test("a timed out Gemini attempt gets a fresh signal for its single retry", async (t) => {
+  const previous = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test";
+  t.after(() => {
+    if (previous) process.env.GEMINI_API_KEY = previous;
+    else delete process.env.GEMINI_API_KEY;
+  });
+  let attempts = 0;
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () =>
+    attempts === 0 ? controller.signal : new AbortController().signal,
+  );
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      attempts++;
+      if (attempts === 1) {
+        controller.abort();
+        throw new DOMException("timeout", "TimeoutError");
+      }
+      assert.equal(init.signal?.aborted, false);
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: "OK" }] } }],
+      });
+    },
+  );
+  assert.equal((await generate("plan", {})).parts[0].text, "OK");
+  assert.equal(attempts, 2);
+});

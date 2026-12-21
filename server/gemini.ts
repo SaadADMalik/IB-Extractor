@@ -48,10 +48,11 @@ export async function generate(
     "https://generativelanguage.googleapis.com/v1beta/models/" +
     encodeURIComponent(model) +
     ":generateContent";
-  const signal = AbortSignal.timeout(
-    stage === "audio" || stage === "image" ? 35000 : 20000,
-  );
+  // A timed-out signal cannot be reused. Worst case for all three stages is 180s plus queueing.
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const signal = AbortSignal.timeout(
+      stage === "audio" || stage === "image" ? 40000 : 25000,
+    );
     const start = performance.now();
     const res = await fetch(url, {
       method: "POST",
@@ -91,7 +92,6 @@ export async function generate(
             "). Check the server configuration.",
         );
       if (
-        !signal.aborted &&
         attempt === 1 &&
         (!res || [500, 502, 503, 504].includes(res.status))
       ) {
@@ -105,6 +105,17 @@ export async function generate(
       );
     }
     const body = await res.json().catch(() => null);
+    if (signal.aborted) {
+      record({
+        ...event,
+        status: 0,
+        ms: Math.round(performance.now() - start),
+      });
+      if (attempt === 1) continue;
+      throw new ServiceUnavailableException(
+        "Gemini timed out reading the response. Please retry.",
+      );
+    }
     const usage = z
       .object({
         promptTokenCount: z.number().nonnegative(),

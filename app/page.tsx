@@ -33,6 +33,7 @@ async function api(path: string, body?: unknown) {
     "/api/" + path,
     body
       ? {
+          signal: AbortSignal.timeout(path === "login" ? 95000 : 25000),
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -40,7 +41,7 @@ async function api(path: string, body?: unknown) {
           },
           body: JSON.stringify(body),
         }
-      : { cache: "no-store" },
+      : { cache: "no-store", signal: AbortSignal.timeout(25000) },
   ).catch(() => {
     throw Error(
       "Connection interrupted. Check the register before retrying. Unsaved edits remain in this tab.",
@@ -51,7 +52,8 @@ async function api(path: string, body?: unknown) {
       "Could not read the response. Check the register before retrying.",
     );
   });
-  if (r.status === 403 && path === "inbox") throw Error("login");
+  if (r.status === 403 && (path === "inbox" || path === "records"))
+    throw Error("login");
   if (!r.ok) throw Error(json.message || "Please retry.");
   return json;
 }
@@ -77,6 +79,7 @@ export default function Page() {
   const [auth, login] = useState<boolean | null>(null),
     [password, enter] = useState("");
   const [versions, remember] = useState<Record<string, number>>({});
+  const [slow, setSlow] = useState(false);
   const [live, online] = useState(false);
   const [query, search] = useState(""),
     [status, selectStatus] = useState("All"),
@@ -172,12 +175,18 @@ export default function Page() {
     );
     let stopped = false,
       timer: ReturnType<typeof setTimeout>;
+    const patience = setTimeout(() => {
+      if (!stopped && auth === null) setSlow(true);
+    }, 2500);
+    let failures = 0;
     async function refresh() {
       try {
-        const [incoming, history] = await Promise.all([
-          api("inbox"),
-          api("records"),
-        ]);
+        const incoming = await api("inbox");
+        if (stopped) return;
+        const history = await api("records");
+        if (!Array.isArray(incoming) || !Array.isArray(history))
+          throw Error("Invalid register response");
+        failures = 0;
         if (!stopped) {
           set(incoming);
           save(history);
@@ -186,16 +195,27 @@ export default function Page() {
         }
       } catch (e) {
         if (!stopped) {
+          failures++;
+          setSlow(true);
           online(false);
-          if ((e as Error).message === "login") login(false);
+          if ((e as Error).message === "login") {
+            setSlow(false);
+            login(false);
+            return;
+          }
         }
       }
-      if (!stopped) timer = setTimeout(refresh, 1500);
+      if (!stopped)
+        timer = setTimeout(
+          refresh,
+          failures ? Math.min(10000, 2000 * failures) : 1500,
+        );
     }
     void refresh();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(patience);
     };
   }, [auth, busy]);
   function change(fields: Partial<Issue>) {
@@ -262,16 +282,23 @@ export default function Page() {
     highlight(src?.origin === "Message" ? src.quote : "");
   };
   const alert = error && <p role="alert">{error}</p>;
-  if (auth === null) return <main>Connecting to the register…</main>;
+  if (auth === null && !slow) return <main>Connecting to the register…</main>;
   if (!auth)
     return (
       <main style={{ maxWidth: 480 }}>
         <small>Etihad Town · One Inbox</small>
         <h1 style={{ fontSize: 44 }}>Staff sign in</h1>
+        {auth === null && !busy && (
+          <p role="status">
+            Connecting to the register. The service may take a minute to start.
+            You can sign in now.
+          </p>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
+              login(false);
               await api("login", { password });
               enter("");
               login(true);
@@ -290,7 +317,7 @@ export default function Page() {
           </label>
           {alert}
           <button disabled={busy} className="primary">
-            Sign in
+            {busy ? "Signing in…" : "Sign in"}
           </button>
         </form>
       </main>
