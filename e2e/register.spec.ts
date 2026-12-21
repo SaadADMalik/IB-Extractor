@@ -677,3 +677,33 @@ test("Finance can approve a vendor invoice without a plot or deposit", async ({
     { kind: "invoice", plot: null, details: { printedTotal: "USD 30.92" } },
   ]);
 });
+
+test("unrouted messages need a staff route and recheck before filing", async ({
+  request,
+}) => {
+  const source = "Please look into this for me.";
+  expect(
+    (await request.post("/api/send", { data: { source } })).ok(),
+  ).toBeTruthy();
+  const sheet = (await (await request.get("/api/inbox")).json()).find(
+    (s: any) => s.source === source,
+  );
+  const issue = sheet.issues[0];
+  expect(issue.kind).toBe("review");
+  expect(issue.blocked).toContain("Choose a department");
+  expect(
+    (
+      await request.post("/api/approve", {
+        headers: { "x-review": "confirm" },
+        data: { ...issue, plot: "" },
+      })
+    ).status(),
+  ).toBe(400);
+  const revised = await request.post("/api/revise", {
+    data: { ...issue, kind: "light", summary: "Service request" },
+  });
+  expect(await revised.json()).toMatchObject({
+    kind: "light",
+    missing: "plot",
+  });
+});

@@ -17,6 +17,7 @@ export const examples = {
   Complaint: "D-42 main road water leak since Monday.",
 };
 export const departments = {
+  review: "General review",
   light: "Customer Service",
   fee: "Finance",
   payment: "Finance",
@@ -27,6 +28,7 @@ export const departments = {
   transfer: "File Transfer and Possession",
 };
 export const title = {
+  review: "Needs routing",
   light: "Service complaint",
   fee: "Late fee dispute",
   payment: "Payment verification",
@@ -65,6 +67,7 @@ export const labels = {
 export type Field = keyof typeof labels;
 export type Fields = Partial<Record<Field, string>>;
 export const fields: Record<Kind, Field[]> = {
+  review: [],
   invoice: ["vendor", "invoiceNo", "date", "printedTotal"],
   light: ["location", "duration"],
   fee: ["date"],
@@ -85,6 +88,7 @@ export const fields: Record<Kind, Field[]> = {
   transfer: ["request", "owner", "buyer"],
 };
 export const required: Record<Kind, Field[]> = {
+  review: [],
   invoice: ["vendor", "printedTotal"],
   light: [],
   fee: [],

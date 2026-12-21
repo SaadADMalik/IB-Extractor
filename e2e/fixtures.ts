@@ -27,6 +27,8 @@ export function fixture(source: string) {
     reference,
     values: Object.entries(d).map(([key, value]) => ({ key, value })),
   });
+  if (source === "Please look into this for me.")
+    return { plot: "", issues: [] };
   if (source === "Invoice 5432 Acme Ltd Total USD 30.92")
     return {
       plot: "",

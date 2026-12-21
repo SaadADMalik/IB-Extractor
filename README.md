@@ -6,6 +6,10 @@
 
 One Inbox turns English, Roman Urdu and Urdu messages, voice notes and photos into editable property records. Staff compare each draft with the original evidence, correct the fields and decide what to file.
 
+Gemini chooses record types from department responsibilities and quotes the sender for each one. The server maps types to departments, verifies evidence and financial claims, and enforces access and approval. Vendor invoices go to Finance with the printed currency preserved.
+
+If the route is unclear, an all-department reviewer can filter the inbox by **General review**. Choose a department and record type, then **Recheck draft**. Unrouted drafts cannot be filed. When the route is clear but information is missing, the normal follow-up workflow still applies.
+
 One message can start several tasks. When a resident disputes a late fee and reports a broken streetlight, Customer Service can file the repair while Finance waits for a payment reference.
 
 ![Staff review showing a highlighted streetlight complaint beside a separate late-fee dispute](docs/review.png)

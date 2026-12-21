@@ -1,4 +1,3 @@
-import { BadRequestException } from "@nestjs/common";
 import {
   type Issue,
   digits,
@@ -6,43 +5,6 @@ import {
   normalize,
   problem,
 } from "../shared";
-
-export const unrelated =
-  "How does this document relate to Etihad Town? Please send a property payment receipt, deposit slip or a message explaining the request. No record was created.";
-
-export const incident =
-  /\b(?:chor[iy]|choori|dakaiti|daka|theft|stolen|robbery|burglary|trespass\w*|break[ -]?in|broke in|steal\w*)\b|چوری|ڈکیتی|نقب/i;
-export function invoiceDocument(source: string) {
-  return (
-    /\b(?:invoice|bought (?:of|from)|shopping receipt|sales receipt|cash memo|tax bill|retail receipt)\b|انوائس/i.test(
-      source,
-    ) ||
-    (/\b(?:qty|unit price|subtotal|sub-total|merchandise|sold to|receipt)\b|رسید/i.test(
-      source,
-    ) &&
-      /\b(?:total|grand total|balance due)\b|کل رقم/i.test(source) &&
-      !/deposit slip|payment receipt|bank transfer|installment|قسط/i.test(
-        source,
-      ))
-  );
-}
-// A vendor's sales invoice may contain both a paid stamp and a shipping promise.
-export function checkScope(source: string) {
-  const merchant =
-    /\b(?:invoice|bought (?:of|from)|sold (?:to|by)|purchase order|sales tax|merchandise|unit price|qty|goods sold|shopping receipt)\b|خریداری/i.test(
-      source,
-    );
-  const property =
-    /\b(?:etihad town|plot|marla|kanal|property|allotment|installments?|instalments?|possession|booking|qist|kist)\b|پلاٹ|قسط|مرلہ/i.test(
-      source,
-    );
-  const bank =
-    /\b(?:bank transfer|deposit slip|cash deposit|transaction (?:id|reference)|beneficiary|IBAN)\b/i.test(
-      source,
-    );
-  if (merchant && !property && !bank && !invoiceDocument(source))
-    throw new BadRequestException(unrelated);
-}
 
 // Keep the original message on the sheet. Exclude control instructions from
 // the text used for planning, tool arguments and field recovery.
@@ -139,46 +101,6 @@ export function isPaymentCommitment(evidence: string) {
   )
     return false;
   return future.test(s) && payment.test(s);
-}
-
-// Check the sender's excerpt, never a generated summary.
-export function supportsIntent(
-  kind: Issue["kind"],
-  evidence: string,
-  hasPlot = false,
-) {
-  if (kind === "lead") {
-    const property =
-      /\b(?:plots?|property|house|land|flat|apartments?|marla[sye]*|kanal|block|zameen|ghar)\b|پلاٹ|مرل|کنال|بلاک|مکان|زمین/i;
-    const enquiry =
-      /\b(?:need|want|interested|looking|buy|show|enquir\w*|inquir\w*|available|availability|price|rates?|call|contact|details|chahi\w*|chaiye|dikha\w*|bata\w*|khareed\w*|milay|milegi)\b|چاہ|دکھا|خرید|قیمت|تفصیل|رابطہ|[?؟]/i;
-    const budget = /\bbudget\b|بجٹ/i;
-    const correction =
-      /\b(?:marla|kanal)\b.*\b(?:sorry|instead|nahi|actually)\b.*\b(?:marla|kanal)\b/i;
-    return (
-      (property.test(evidence) &&
-        (enquiry.test(evidence) || budget.test(evidence))) ||
-      correction.test(evidence) ||
-      (/^(?:(?:my|mera)\s+)?(?:budget\b|بجٹ)/i.test(evidence) &&
-        /\d/.test(digits(evidence)))
-    );
-  }
-  if (kind === "light") {
-    const fault =
-      /\b(?:repair|fix|flicker\w*|blink\w*|intermittent|broken|damage\w*|leak\w*|potholes?|flood\w*|overflow\w*|blocked|clogged|missing|outage|not working|no water|no power|no electricity|garbage|rubbish|complain\w*|kharab|band|toot\w*|gira|masla|kachra|jama|saaf|theek)\b|خراب|بند|ٹوٹ|جمع|مرمت|شکایت|کچرا|لیک/i;
-    const municipal =
-      /\b(?:streetlights?|lights?|lamps?|water|pipes?|drains?|sewer\w*|electricity|power|paani|pani|bijli|nali|gali|road|gate|park|sanitation|hydrant|khamba|manhole|dhakkan|street|security|footpath|plot|[a-z]-\d+)\b|لائٹ|پانی|گلی|بجلی|نالی|پلاٹ/i;
-    const condition =
-      /\b(?:out|off|down|dark|dirty|issue|problem|failed|stopped|standing|nahi\w*|ganda|kha[rd]a|gayab)\b|نہیں/i;
-    return (
-      /\b(?:potholes?|garbage|kachra|flooding)\b|کچرا/i.test(evidence) ||
-      ((hasPlot || municipal.test(evidence)) &&
-        (incident.test(evidence) ||
-          fault.test(evidence) ||
-          condition.test(evidence)))
-    );
-  }
-  return true;
 }
 
 // A day followed by its month is a distinct date, not another money column.

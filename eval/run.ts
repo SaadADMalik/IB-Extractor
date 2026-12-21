@@ -4,7 +4,7 @@ import { transcribe } from "../server/media";
 import { extract } from "../server/extract";
 import { review } from "../server/review";
 import { withActivity } from "../server/activity";
-import { unrelated, intakeText } from "../server/intake";
+import { intakeText } from "../server/intake";
 import { prepareFilings } from "./filings";
 import type { Activity, Issue } from "../shared";
 import { evaluationSet, type Case } from "./cases";
@@ -125,8 +125,7 @@ async function run() {
       } catch (e) {
         if (!(e instanceof HttpException)) throw e;
         status = e.getStatus();
-        if (e.message === unrelated) rejected = true;
-        else error = e.message;
+        error = e.message;
       }
       const ms = Math.round(performance.now() - start);
       await verifyFilings();

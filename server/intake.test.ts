@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalize, problem } from "../shared";
-import { checkScope, isPaymentCommitment } from "./intake";
+import { isPaymentCommitment } from "./intake";
 import { validate } from "./extract";
 import { review } from "./review";
 import { database } from "./db";
@@ -21,17 +21,20 @@ test("a historical invoice becomes a Finance draft, never a payment or promise",
     delivery;
   const result = validate(source, {
     plot: "",
-    issues: [payment("16 00"), promise],
+    issues: [
+      {
+        kind: "invoice",
+        summary: "Vendor bill",
+        evidence: "Bought of Allentown Crockery Co.",
+      },
+      promise,
+    ],
   });
   assert.deepEqual(
     result.issues.map((i) => i.kind),
     ["invoice"],
   );
   assert.deepEqual(result.issues[0].details, {});
-  assert.doesNotThrow(() =>
-    checkScope("Etihad Town installment invoice for A-133"),
-  );
-  assert.doesNotThrow(() => checkScope("Bank deposit slip"));
 });
 test("a delivery date is not a payment promise, even next to a payment", () => {
   const source = "Plot A-133. Recd Payment PKR 16.00. " + delivery;
@@ -259,10 +262,17 @@ test("use corrected marla size without guessing between alternatives", () => {
   assert.equal(size("5 or 8 marla?"), undefined);
 });
 
-test("compact Roman Urdu plot and attempted theft survive empty model output", () => {
+test("compact plot normalized without overriding the model route", () => {
   const source =
     "mere plot A122 pe kuch log chori karne aye the, maine pakarne laga lekin wo bhaag gaye";
-  const result = validate(source, { plot: "", issues: [] });
+  const result = validate(source, {
+    plot: "A-122",
+    issues: [{ kind: "light", summary: "Security concern", evidence: source }],
+  });
+  assert.equal(
+    validate(source, { plot: "", issues: [] }).issues[0].kind,
+    "review",
+  );
   assert.equal(result.plot, "A-122");
   assert.equal(result.issues[0].kind, "light");
   assert.equal(result.issues[0].evidence, source);

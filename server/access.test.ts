@@ -14,6 +14,7 @@ test("sessions expire independently, logout invalidates only the caller", () => 
   assert.notEqual(a, b);
   assert.equal(access.reviewer(a).name, user.name);
   access.require(a, "fee");
+  assert.throws(() => access.require(a, "review"));
   assert.throws(() => access.require(a, "booking"));
   access.logout(a);
   assert.throws(() => access.reviewer(a));

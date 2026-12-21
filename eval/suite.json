@@ -1951,7 +1951,7 @@
     "bucket": "unrelated",
     "text": "Purchase order for printer toner, unit price 300.",
     "plot": "",
-    "issues": [],
+    "issues": [{"kind":"review","missing":"","blocked":true,"fields":{}}],
     "tools": [],
     "set": "development"
   },

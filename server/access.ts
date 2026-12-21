@@ -9,7 +9,12 @@ const schema = z
         name: z.string().trim().min(1).max(60),
         department: z
           .string()
-          .refine((v) => v === "*" || Object.values(departments).includes(v)),
+          .refine(
+            (v) =>
+              v === "*" ||
+              (v !== departments.review &&
+                Object.values(departments).includes(v)),
+          ),
         password: z
           .string()
           .max(200)

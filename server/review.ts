@@ -76,6 +76,15 @@ export async function review(
   function block(reason: string) {
     blocked ||= reason;
   }
+  if (i.kind === "review")
+    return {
+      ...i,
+      checks,
+      missing: "",
+      question: "",
+      blocked:
+        "Choose a department and record type, then recheck the draft before approval.",
+    };
   if (i.kind === "promise" && !isPaymentCommitment(i.evidence))
     block("No explicit commitment to pay was found in the original evidence.");
   if (!plot && i.kind !== "lead" && i.kind !== "invoice")

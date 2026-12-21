@@ -371,7 +371,9 @@ export default function Page() {
                     ? "Plot " + sheet.plot
                     : sheet.issues[0]?.kind === "invoice"
                       ? "Invoice review"
-                      : "Enquiry"}
+                      : sheet.issues[0]?.kind === "review"
+                        ? "General review"
+                        : "Enquiry"}
                 </h1>
                 {sheet.plotOrigin === "Reply" && (
                   <small>Plot supplied by sender reply</small>
@@ -760,9 +762,11 @@ export default function Page() {
                           </span>
                           <strong>
                             {s.plot ||
-                              (s.issues[0]?.kind === "invoice"
-                                ? "Invoice"
-                                : "Enquiry")}
+                              (i.kind === "review"
+                                ? "General review"
+                                : i.kind === "invoice"
+                                  ? "Invoice"
+                                  : "Enquiry")}
                           </strong>
                           <span className="what">
                             {displaySummary(i.summary)}

@@ -82,7 +82,7 @@ test("duplicate payment is held only when a prior filing exists", async () => {
   }
 });
 test("provider failures cannot earn rejection credit", () => {
-  const invoice = suite.find((c) => !c.issues.length && !c.plot)!;
+  const invoice = { ...suite[0], issues: [], plot: "" };
   assert.ok(score(invoice, empty).route);
   assert.equal(score(invoice, { ...empty, error: "429" }).pass, false);
 });
